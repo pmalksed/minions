@@ -1,5 +1,5 @@
 {
-  "start_cmd": ".venv/bin/python -m uvicorn app.server:app --host 0.0.0.0 --port 5173 --reload --reload-dir app",
+  "start_cmd": "cd /Users/adamyedidia/minions/backend && .venv/bin/python -m uvicorn app.server:app --host 0.0.0.0 --port 5173 --reload --reload-dir app",
   "url": "http://localhost:5173/?gameId=demo&team=1",
   "health_path": "/api/health"
 }
