@@ -31,19 +31,21 @@ def get(game_id: str) -> Optional[GameEngine]:
         return None
 
 
-def get_or_create(game_id: str, num_boards: int = 2, seed: Optional[int] = None) -> GameEngine:
+def get_or_create(game_id: str, num_boards: int = 2, seed: Optional[int] = None,
+                  scenario: Optional[str] = None) -> GameEngine:
     with _lock:
         eng = get(game_id)
         if eng is None:
-            eng = new_game(game_id, num_boards=num_boards, seed=seed)
+            eng = new_game(game_id, num_boards=num_boards, seed=seed, scenario=scenario)
             _cache[game_id] = eng
             save(eng)
         return eng
 
 
-def create(game_id: str, num_boards: int = 2, seed: Optional[int] = None) -> GameEngine:
+def create(game_id: str, num_boards: int = 2, seed: Optional[int] = None,
+           scenario: Optional[str] = None) -> GameEngine:
     with _lock:
-        eng = new_game(game_id, num_boards=num_boards, seed=seed)
+        eng = new_game(game_id, num_boards=num_boards, seed=seed, scenario=scenario)
         _cache[game_id] = eng
         save(eng)
         return eng

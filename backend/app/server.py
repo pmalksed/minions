@@ -28,6 +28,7 @@ class CreateReq(BaseModel):
     game_id: str
     num_boards: int = 2
     seed: Optional[int] = None
+    scenario: Optional[str] = None
 
 
 class ActionReq(BaseModel):
@@ -54,14 +55,15 @@ def defs():
 
 @app.post("/api/games")
 def create_game(req: CreateReq):
-    eng = store.create(req.game_id, num_boards=req.num_boards, seed=req.seed)
+    eng = store.create(req.game_id, num_boards=req.num_boards, seed=req.seed,
+                       scenario=req.scenario)
     return {"id": eng.g.id}
 
 
 @app.get("/api/games/{game_id}")
 def get_game(game_id: str, team: int = Query(1), num_boards: int = Query(2),
-             timer: Optional[int] = Query(None)):
-    eng = store.get_or_create(game_id, num_boards=num_boards)
+             timer: Optional[int] = Query(None), scenario: Optional[str] = Query(None)):
+    eng = store.get_or_create(game_id, num_boards=num_boards, scenario=scenario)
     if timer is not None and timer != eng.g.timer_seconds:
         # dev/QA control: set per-turn timer length (0 disables auto-end)
         eng.g.timer_seconds = timer

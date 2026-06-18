@@ -143,3 +143,24 @@ def test_deserialize_tolerates_missing_field():
         s[1]["f"].pop("claimed_this_turn", None)
     eng2 = serialize.load_engine(json.dumps(obj))
     assert eng2.g.sides[1].claimed_this_turn == {}
+
+
+def test_skirmish_scenario_enables_necro_kill():
+    from app.engine.game import new_game
+    from app.engine import hexgrid
+    eng = new_game("sk", num_boards=2, seed=5, scenario="skirmish")
+    b = eng.g.boards[0]
+    enemy_necro = b.necromancer(2)
+    # a side-1 Shadowlord should be adjacent to the enemy necromancer
+    sl = next((u for u in b.units_on_board(1) if u.type == "Shadowlord"), None)
+    assert sl is not None
+    assert hexgrid.distance(sl.coord, enemy_necro.coord) == 1
+    # it can one-shot the necromancer (atk 7 == def 7) -> board ends
+    eng.g.first_turn = False  # allow if needed (attacks are fine on first turn anyway)
+    eng.attack(0, sl.id, enemy_necro.id)
+    assert b.ended_reason == "necromancer_killed"
+    eng.end_turn()
+    assert eng.g.vp[1] == 1
+    # 2-board game -> not over yet, board reset with fresh necromancers
+    assert eng.g.phase == "main"
+    assert eng.g.boards[0].necromancer(1) is not None

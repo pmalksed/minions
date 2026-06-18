@@ -75,7 +75,8 @@ def build_deck(rng: random.Random) -> List[str]:
     return deck
 
 
-def new_game(game_id: str, num_boards: int = 2, seed: Optional[int] = None) -> "GameEngine":
+def new_game(game_id: str, num_boards: int = 2, seed: Optional[int] = None,
+             scenario: Optional[str] = None) -> "GameEngine":
     if seed is None:
         seed = random.randrange(1 << 30)
     rng = random.Random(seed)
@@ -93,6 +94,8 @@ def new_game(game_id: str, num_boards: int = 2, seed: Optional[int] = None) -> "
     )
     eng = GameEngine(g)
     eng._initial_setup()
+    if scenario:
+        eng.apply_scenario(scenario)
     return eng
 
 
@@ -169,6 +172,58 @@ class GameEngine:
         u = Unit(id=self._new_unit_id(), type=utype, owner=side, coord=coord)
         board.units[u.id] = u
         return u
+
+    # ---------- debug / QA scenarios ----------
+    def apply_scenario(self, name: str):
+        """Set up a hand-crafted situation for QA. Re-snapshots afterwards so the
+        scenario becomes the new turn-start baseline (undo-safe)."""
+        g = self.g
+        if name == "skirmish":
+            # On board 0, give side 1 a finishing blow opportunity against side 2's
+            # Necromancer, plus a flurry-kill setup, and resources to try buying.
+            b = g.boards[0]
+            enemy_necro = b.necromancer(2)
+            # free a hex adjacent to the enemy Necromancer (remove a guard zombie)
+            freed = None
+            for nb in hexgrid.neighbors(enemy_necro.coord):
+                occ = b.occupant(nb)
+                if occ and occ.owner == 2 and occ.type == "Zombie":
+                    del b.units[occ.id]
+                    freed = nb
+                    break
+            if freed is None:
+                for nb in hexgrid.neighbors(enemy_necro.coord):
+                    if b.occupant(nb) is None and hexgrid.in_diamond(nb, b.width, b.height) \
+                       and b.terrain_at(nb) != WATER:
+                        freed = nb
+                        break
+            if freed is not None:
+                # Shadowlord has attack 7 (== Necromancer base defense) -> one-shot kill
+                self._make_unit(b, 1, "Shadowlord", coord=freed)
+            # Flurry demo: an Imp next to two 1-defense enemies it can split-kill.
+            necro1 = b.necromancer(1)
+            spot = None
+            for nb in hexgrid.neighbors(necro1.coord):
+                if b.occupant(nb) is None and b.terrain_at(nb) != WATER:
+                    spot = nb
+                    break
+            if spot is not None:
+                imp = self._make_unit(b, 1, "Imp", coord=spot)
+                placed = 0
+                for nb in hexgrid.neighbors(spot):
+                    if placed >= 2:
+                        break
+                    if b.occupant(nb) is None and hexgrid.in_diamond(nb, b.width, b.height) \
+                       and b.terrain_at(nb) != WATER:
+                        self._make_unit(b, 2, "Zombie", coord=nb)
+                        placed += 1
+            # resources & tech so QA can also try buying/spawning/casting
+            g.sides[1].teched = ["Skeleton", "Imp", "Lich", "Sorcerer"]
+            g.sides[1].souls = 30
+            g.log.append("Scenario 'skirmish' set up: side 1 can kill side 2's Necromancer on board 0.")
+        # re-snapshot so the scenario is the undo baseline
+        self._take_snapshot()
+        g.action_log = []
 
     # ============================================================
     # Turn lifecycle

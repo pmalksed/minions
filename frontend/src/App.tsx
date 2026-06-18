@@ -26,11 +26,12 @@ function useQuery() {
     team: Number(p.get('team') || '1'),
     numBoards: Number(p.get('boards') || p.get('num_boards') || '2'),
     timer: t == null ? null : Number(t),
+    scenario: p.get('scenario'),
   }
 }
 
 export default function App() {
-  const { gameId, team, numBoards, timer } = useQuery()
+  const { gameId, team, numBoards, timer, scenario } = useQuery()
   const [defs, setDefs] = useState<Defs | null>(null)
   const [game, setGame] = useState<GameState | null>(null)
   const [sel, setSel] = useState<Selection | null>(null)
@@ -47,8 +48,8 @@ export default function App() {
   useEffect(() => { fetchDefs().then(setDefs) }, [])
 
   const refresh = useCallback(async () => {
-    try { setGame(await fetchGame(gameId, team, numBoards, timer)) } catch { /* ignore */ }
-  }, [gameId, team, numBoards, timer])
+    try { setGame(await fetchGame(gameId, team, numBoards, timer, scenario)) } catch { /* ignore */ }
+  }, [gameId, team, numBoards, timer, scenario])
 
   useEffect(() => {
     refresh()
