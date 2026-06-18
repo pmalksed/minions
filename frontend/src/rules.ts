@@ -41,6 +41,33 @@ export function hasSpawn(u: UnitState, def: UnitDef): boolean {
   return !!def.spawn || hasEffect(u, 'spawn')
 }
 
+export function effDefense(u: UnitState, def: UnitDef): number {
+  let d = def.defense
+  if (hasEffect(u, 'shield')) d *= 2
+  for (const e of u.duration_effects) {
+    if (e.kind === 'protection') d += e.data?.amount ?? 3
+    if (e.kind === 'def_buff') d += e.data?.amount ?? 0
+  }
+  return d
+}
+
+// Returns the displayed attack token and whether it's numerically modified.
+export function effAttack(u: UnitState, def: UnitDef): { text: string; delta: number } {
+  // special attack tokens (* / ** / *** / S) are not numerically modifiable here
+  const setAttack = u.duration_effects.find((e) => e.kind === 'set_attack')
+  if (typeof def.attack === 'string' && !setAttack) return { text: def.attack, delta: 0 }
+  let n = setAttack ? setAttack.data.value : (def.attack as number)
+  for (const e of u.duration_effects) {
+    if (e.kind === 'atk_delta') {
+      n += e.data?.amount ?? 0
+      if (e.data?.floor != null) n = Math.max(e.data.floor, n)
+    }
+  }
+  n = Math.max(0, n)
+  const baseNum = typeof def.attack === 'number' ? def.attack : n
+  return { text: String(n), delta: n - baseNum }
+}
+
 export function canEnterTerrain(u: UnitState, def: UnitDef, board: BoardState, c: [number, number]): boolean {
   const terr = board.terrain[key(c)] || 'normal'
   const flying = isFlying(u, def)

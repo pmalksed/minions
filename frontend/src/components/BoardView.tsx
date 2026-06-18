@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { BoardState, Defs, GameState, UnitState } from '../types'
 import { axialToPixel, boardOrigin, boardPixelSize, hexPolygon, key } from '../hex'
-import { reachableHexes, attackableTargets, spawnableHexes, effMovement } from '../rules'
+import { reachableHexes, attackableTargets, spawnableHexes, effMovement, effDefense, effAttack } from '../rules'
 
 const TERRAIN_COLORS: Record<string, string> = {
   normal: '#5a7d4a',
@@ -274,25 +274,20 @@ function UnitGlyph({ u, def, cx, cy, size, selected, atkTarget, onClick, onDoubl
   const dark = u.owner === 1 ? '#7a6010' : '#103a7a'
   const moveLeft = effMovement(u, def) - u.move_used
   const baseMove = def.movement
-  const defRemain = (def.defense) - u.damage
-  // attack display
-  let atkText = ''
-  const aval = def.attack
-  if (aval === '*') atkText = '*'
-  else if (aval === '**') atkText = '**'
-  else if (aval === '***') atkText = '***'
-  else if (aval === 'S') atkText = 'S'
-  else {
-    if (def.flurry) atkText = String(Number(aval) - u.attack_used)
-    else atkText = String(aval)
-  }
+  const effDef = effDefense(u, def)
+  const defRemain = effDef - u.damage
+  // attack display (effective, accounting for buffs/debuffs)
+  const eff = effAttack(u, def)
+  let atkText = eff.text
+  if (def.flurry && /^\d+$/.test(eff.text)) atkText = String(Number(eff.text) - u.attack_used)
   const atkUsed = !def.flurry && u.has_attacked
   const fresh = u.fresh
   const exhausted = u.has_attacked || u.spawned_off
   const r = (size ?? 30) * 0.82
   const short = u.type.length > 8 ? u.type.slice(0, 7) + '…' : u.type
   const moveColor = moveLeft < baseMove ? '#ff7b7b' : (moveLeft > baseMove ? '#8cff8c' : '#fff')
-  const defColor = u.damage > 0 ? '#ff7b7b' : '#fff'
+  const defColor = u.damage > 0 ? '#ff7b7b' : (effDef > def.defense ? '#8cff8c' : '#fff')
+  const atkColor = atkUsed ? '#888' : (eff.delta < 0 ? '#ff7b7b' : (eff.delta > 0 ? '#8cff8c' : '#fff'))
   return (
     <g
       onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onMouseDown={onMouseDown}
@@ -307,7 +302,7 @@ function UnitGlyph({ u, def, cx, cy, size, selected, atkTarget, onClick, onDoubl
       {exhausted && <polygon points={hexPolygon(cx, cy, r)} fill="#0004" />}
       <text x={cx} y={cy + 3} textAnchor="middle" className="unit-name">{short}</text>
       <text x={cx - r * 0.62} y={cy - r * 0.42} textAnchor="middle" className="unit-stat" fill={moveColor}>{moveLeft}</text>
-      <text x={cx - r * 0.62} y={cy + r * 0.7} textAnchor="middle" className="unit-stat" fill={atkUsed ? '#888' : '#fff'}>{atkText}</text>
+      <text x={cx - r * 0.62} y={cy + r * 0.7} textAnchor="middle" className="unit-stat" fill={atkColor}>{atkText}</text>
       <text x={cx + r * 0.6} y={cy + r * 0.7} textAnchor="middle" className="unit-stat" fill={defColor}>{defRemain}</text>
       {u.duration_effects.length > 0 && (
         <text x={cx + r * 0.58} y={cy - r * 0.42} textAnchor="middle" className="unit-stat">⏳</text>
