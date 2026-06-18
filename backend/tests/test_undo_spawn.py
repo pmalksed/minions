@@ -110,3 +110,30 @@ def test_unbuy_refunds():
     assert res["ok"]
     assert eng.g.sides[1].souls == 10
     assert uid not in eng.g.boards[0].units
+
+
+def test_undo_large_cascade_needs_confirm():
+    # A chain where undoing the first move cascades to 3 dependent moves.
+    eng = tiny_game(width=6, height=3)
+    a = add_unit(eng, 0, "Skeleton", 1, (0, 0))
+    b = add_unit(eng, 0, "Skeleton", 1, (1, 0))
+    c = add_unit(eng, 0, "Skeleton", 1, (2, 0))
+    d = add_unit(eng, 0, "Skeleton", 1, (3, 0))
+    snapshot(eng)
+    eng.move_unit(0, a.id, (0, 1))   # frees (0,0)
+    eng.move_unit(0, b.id, (0, 0))   # depends on a
+    eng.move_unit(0, c.id, (1, 0))   # depends on b
+    eng.move_unit(0, d.id, (2, 0))   # depends on c
+    res = eng.undo_unit(0, a.id)     # should cascade to b,c,d (>2) -> needs confirm
+    assert not res["ok"]
+    assert res.get("needs_confirm")
+    assert res["cascade"] >= 3
+    # state unchanged because we didn't confirm
+    assert eng.g.boards[0].units[b.id].coord == (0, 0)
+    # now confirm
+    res2 = eng.undo_unit(0, a.id, confirm=True)
+    assert res2["ok"]
+    assert eng.g.boards[0].units[a.id].coord == (0, 0)
+    assert eng.g.boards[0].units[b.id].coord == (1, 0)
+    assert eng.g.boards[0].units[c.id].coord == (2, 0)
+    assert eng.g.boards[0].units[d.id].coord == (3, 0)
