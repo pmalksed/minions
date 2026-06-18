@@ -68,6 +68,9 @@ export interface SideState {
   unlimited_mana: boolean
   free_unit_pending: boolean
   banned_unit: string | null
+  spell_cost_multiplier?: number
+  extra_sorcery_cost?: number
+  spells_only_research?: boolean
 }
 
 export interface GameState {

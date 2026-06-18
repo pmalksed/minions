@@ -168,6 +168,12 @@ export default function App() {
         <div className="stat-chip souls">◎ {mySide.souls} souls</div>
         <div className="stat-chip mana">✦ {mySide.unlimited_mana ? '∞' : mySide.mana} mana</div>
         <div className="stat-chip vp">VP {game.vp['1']}–{game.vp['2']} / {game.vp_to_win}</div>
+        {mySide.free_unit_pending && <div className="stat-chip buff">🎁 next unit free</div>}
+        {mySide.banned_unit && <div className="stat-chip debuff">🚫 {mySide.banned_unit} banned</div>}
+        {mySide.spell_cost_multiplier != null && mySide.spell_cost_multiplier !== 1 &&
+          <div className="stat-chip debuff">spell cost ×{mySide.spell_cost_multiplier}</div>}
+        {mySide.spells_only_research && <div className="stat-chip debuff">🔒 research only</div>}
+        {!!mySide.extra_sorcery_cost && <div className="stat-chip debuff">+{mySide.extra_sorcery_cost} sorcery mana</div>}
         <div className="spacer" />
         <button disabled={!isMyTurn} onClick={() => doAction({ type: 'buy_spell' })}>Buy spell (${4 * game.num_boards})</button>
         <button className="end-turn" disabled={!isMyTurn} onClick={() => doAction({ type: 'end_turn' })}>End Turn</button>
