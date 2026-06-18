@@ -185,7 +185,8 @@ class Side:
     team: int
     souls: int = 0
     mana: int = 0
-    teched: List[str] = field(default_factory=list)     # unit/ability names unlocked
+    teched: List[str] = field(default_factory=list)     # unit/ability names unlocked (buildable)
+    pending_tech: List[str] = field(default_factory=list)  # teched this turn; buildable next turn
     copycat: bool = False
     thaumaturgy: bool = False
     metamagic: bool = False

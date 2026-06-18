@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import random
+import time
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import data as gamedata
@@ -169,6 +170,12 @@ class GameEngine:
         for b in g.boards:
             for u in b.units_on_board():
                 u.duration_effects = [e for e in u.duration_effects if e.caster != g.current_side]
+        # merge teched-this-turn into buildable set
+        if side.pending_tech:
+            for name in side.pending_tech:
+                if name not in side.teched:
+                    side.teched.append(name)
+            side.pending_tech = []
         # mana reset
         side.mana = 0
         if any(stats.udef(b.necromancer(g.current_side)).get("mana_bonus", 0) > 0
@@ -189,12 +196,36 @@ class GameEngine:
         side.drawn_pool = []
         for _ in range(max(0, draw_n)):
             self._draw_one(g.current_side)
+        # flip one new netherworld token toward this side
+        self._flip_token(g.current_side)
         # auto-penny tokens for this side
         self._auto_penny(g.current_side)
         # snapshot for undo
         self._take_snapshot()
         g.action_log = []
-        g.turn_deadline = None
+        g.turn_deadline = time.time() + g.timer_seconds
+
+    def check_timer(self) -> bool:
+        """If the turn timer has expired, auto-resolve necro choices and end the
+        turn. Returns True if the turn was force-ended."""
+        g = self.g
+        if g.phase == "gameover":
+            return False
+        if g.turn_deadline is not None and time.time() >= g.turn_deadline:
+            self._auto_resolve_necro_choices()
+            self.end_turn()
+            return True
+        return False
+
+    def _auto_resolve_necro_choices(self):
+        """At time-out, randomly pick necromancers for boards awaiting a choice
+        for the side whose turn it is."""
+        g = self.g
+        for b in g.boards:
+            choices = b.necro_choices.get(g.current_side)
+            if choices:
+                rng = random.Random(g.seed * 13 + b.index + g.turn_number)
+                self.choose_necromancer(b.index, rng.choice(choices))
 
     def _draw_one(self, side_no: int, to_pool: bool = True) -> Optional[Spell]:
         side = self.g.sides[side_no]
@@ -215,6 +246,15 @@ class GameEngine:
         if to_pool:
             side.drawn_pool.append(sp)
         return sp
+
+    def _flip_token(self, side_no: int):
+        for tok in self.g.tokens:
+            if not tok.on_board and tok.owner is None and not tok.used and not tok.locked:
+                tok.on_board = True
+                tok.facing = side_no
+                tok.pennies = {1: 0, 2: 0}
+                self.g.log.append(f"Side {side_no} flipped Netherworld token: {tok.name}.")
+                return
 
     def _auto_penny(self, side_no: int):
         """At start of turn, penny all this side's relevant tokens minimally,
@@ -794,4 +834,334 @@ class GameEngine:
     def resign_board(self, board_idx: int) -> dict:
         b = self.g.boards[board_idx]
         self._mark_board_end(b, reason="resign", by=self.g.current_side)
+        return {"ok": True}
+
+    # ============================================================
+    # Netherworld token pennying (not undoable: baked into snapshot)
+    # ============================================================
+    def set_penny(self, token_index: int, value: int) -> dict:
+        side_no = self.g.current_side
+        value = max(0, int(value))
+        for state_obj in (self.g, self._snapshot):
+            if state_obj is None:
+                continue
+            tok = state_obj.tokens[token_index]
+            side = state_obj.sides[side_no]
+            cur = tok.pennies[side_no]
+            delta = value - cur
+            if delta > 0 and side.souls < delta:
+                # clamp to affordable on the live object only
+                if state_obj is self.g:
+                    value = cur + side.souls
+                    delta = value - cur
+                else:
+                    delta = value - cur
+            side.souls -= delta
+            tok.pennies[side_no] = value
+        return {"ok": True}
+
+    def relinquish_token(self, token_index: int) -> dict:
+        """Proactively relinquish a token: take the pot, give token to opponent.
+        Logged so it is undoable."""
+        rec = ActionRecord(seq=0, kind="relinquish", actor=None, board=None,
+                           params={"token": token_index}, result={})
+        self._do_relinquish(rec, replay=False)
+        self.g.action_log.append(rec)
+        rec.seq = len(self.g.action_log) - 1
+        return {"ok": True}
+
+    def _do_relinquish(self, rec: ActionRecord, replay: bool):
+        g = self.g
+        side_no = g.current_side
+        opp = OPP[side_no]
+        tok = g.tokens[rec.params["token"]]
+        if not tok.on_board:
+            raise RuleError("token not on board")
+        pot = tok.pennies[1] + tok.pennies[2]
+        g.sides[side_no].souls += pot
+        tok.owner = opp
+        tok.on_board = False
+        tok.pennies = {1: 0, 2: 0}
+        tok.facing = None
+        rec.result["pot"] = pot
+
+    # ============================================================
+    # Central action dispatch (from the web API)
+    # ============================================================
+    def perform(self, team: int, action: dict) -> dict:
+        self.check_timer()
+        if self.g.phase == "gameover":
+            raise RuleError("game over")
+        t = action.get("type")
+        if team != self.g.current_side:
+            raise RuleError("not your turn")
+        if t == "move":
+            return self.move_unit(action["board"], action["unit"], action["dest"])
+        if t == "attack":
+            return self.attack(action["board"], action["unit"], action["target"],
+                               action.get("amount"))
+        if t == "spawn":
+            return self.spawn_unit(action["board"], action["unit"], action["dest"])
+        if t == "spawn_terrain":
+            return self.spawn_terrain(action["board"], action["unit"],
+                                      action["terrain"], action["dest"])
+        if t == "buy":
+            return self.buy_unit(action["board"], action["utype"])
+        if t == "buy_spell":
+            return self.buy_spell()
+        if t == "claim_spell":
+            return self.claim_spell(action["board"], action["spell_id"])
+        if t == "place_spell_under_tech":
+            return self.place_spell_under_tech(action["spell_id"])
+        if t == "tech_to":
+            return self.tech_to(action["tech_index"], action["spell_id"])
+        if t == "discard_for_mana":
+            return self.discard_for_mana(action["board"], action["spell_id"])
+        if t == "discard_for_souls":
+            return self.discard_for_souls(action["board"], action["spell_id"])
+        if t == "cast_spell":
+            from . import spells
+            return spells.cast(self, action)
+        if t == "use_token":
+            from . import tokens as tok
+            return tok.use(self, action)
+        if t == "blink_ability":
+            return self.blink_ability(action["board"], action["unit"])
+        if t == "choose_necromancer":
+            return self.choose_necromancer(action["board"], action["name"])
+        if t == "set_penny":
+            return self.set_penny(action["token"], action["value"])
+        if t == "relinquish_token":
+            return self.relinquish_token(action["token"])
+        if t == "resign":
+            return self.resign_board(action["board"])
+        if t == "end_board_turn":
+            return self.end_board_turn(action["board"])
+        if t == "end_turn":
+            return self.end_turn()
+        if t == "undo_unit":
+            return self.undo_unit(action["board"], action["unit"], action.get("confirm", False))
+        if t == "undo_last":
+            return self.undo_last(action.get("confirm", False))
+        if t == "undo_token":
+            return self.undo_actions(
+                lambda r: r.kind == "relinquish" and r.params.get("token") == action["token"],
+                action.get("confirm", False))
+        raise RuleError(f"unknown action {t}")
+
+    def blink_ability(self, board_idx: int, unit_id: int) -> dict:
+        """The Blink keyword: return the unit to reinforcements at any time."""
+        rec = ActionRecord(seq=0, kind="blink_ability", actor=unit_id, board=board_idx,
+                           params={}, result={})
+        self._do_blink_ability(rec, replay=False)
+        self.g.action_log.append(rec)
+        rec.seq = len(self.g.action_log) - 1
+        return {"ok": True}
+
+    def _do_blink_ability(self, rec: ActionRecord, replay: bool):
+        board = self.g.boards[rec.board]
+        unit = board.units.get(rec.actor)
+        if unit is None or unit.coord is None:
+            raise RuleError("no such unit")
+        if unit.owner != self.g.current_side:
+            raise RuleError("not your unit")
+        if not stats.has_blink(unit):
+            raise RuleError("unit has no Blink")
+        unit.coord = None
+        unit.damage = 0
+        unit.move_used = 0
+        unit.attack_used = 0
+        unit.has_attacked = False
+        unit.has_moved = False
+
+    def spawn_terrain(self, board_idx: int, unit_id: int, terrain: str, dest: Coord) -> dict:
+        dest = tuple(dest)
+        rec = ActionRecord(seq=0, kind="spawn_terrain", actor=unit_id, board=board_idx,
+                           params={"terrain": terrain, "dest": list(dest)}, result={})
+        self._do_spawn_terrain(rec, replay=False)
+        self.g.action_log.append(rec)
+        rec.seq = len(self.g.action_log) - 1
+        return {"ok": True}
+
+    def _do_spawn_terrain(self, rec: ActionRecord, replay: bool):
+        g = self.g
+        board = g.boards[rec.board]
+        side_no = g.current_side
+        terrain = rec.params["terrain"]
+        dest = tuple(rec.params["dest"])
+        if terrain not in NONBASIC_TERRAINS:
+            raise RuleError("invalid terrain")
+        # must be an adjacent unit able to spawn this terrain
+        srcs = []
+        for nb in hexgrid.neighbors(dest):
+            occ = board.occupant(nb)
+            if occ and occ.owner == side_no and not occ.fresh:
+                terr_list = stats.udef(occ).get("spawns_terrain", [])
+                if "any" in terr_list or terrain.capitalize() in terr_list or terrain in terr_list:
+                    srcs.append(occ)
+        if not srcs:
+            raise RuleError("no adjacent unit can spawn this terrain")
+        if not hexgrid.in_diamond(dest, board.width, board.height):
+            raise RuleError("off board")
+        if board.terrain_at(dest) != NORMAL:
+            raise RuleError("terrain can only be placed on empty normal hexes")
+        if board.occupant(dest) is not None:
+            raise RuleError("hex occupied")
+        # each nonbasic terrain appears once; placing again moves it
+        board.modifiers[terrain] = dest
+
+    # ============================================================
+    # Necromancer selection after reset
+    # ============================================================
+    def choose_necromancer(self, board_idx: int, name: str) -> dict:
+        g = self.g
+        board = g.boards[board_idx]
+        side_no = g.current_side
+        choices = board.necro_choices.get(side_no)
+        if not choices:
+            raise RuleError("no necromancer choice available")
+        if name not in choices and name not in gamedata.nonbasic_necromancer_names():
+            raise RuleError("invalid necromancer choice")
+        # replace the placeholder necromancer's type
+        nec = board.necromancer(side_no)
+        if nec is None:
+            raise RuleError("no necromancer to replace")
+        nec.type = name
+        board.necro_choices[side_no] = None
+        g.log.append(f"Side {side_no} chose {name} on '{board.name}'.")
+        return {"ok": True}
+
+    # ============================================================
+    # Spell hand / tech-line / mana actions
+    # ============================================================
+    def _find_pool_spell(self, side_no: int, spell_id: int) -> Spell:
+        for sp in self.g.sides[side_no].drawn_pool:
+            if sp.id == spell_id:
+                return sp
+        raise RuleError("spell not in drawn pool")
+
+    def _reserved_for_boards(self, side_no: int) -> int:
+        """How many drawn spells must be reserved so each active board gets one."""
+        return sum(1 for b in self.g.boards if b.ended_reason is None)
+
+    def claim_spell(self, board_idx: int, spell_id: int) -> dict:
+        """Assign a drawn (unassigned) spell to a board's hand for the current side."""
+        side_no = self.g.current_side
+        sp = self._find_pool_spell(side_no, spell_id)
+        board = self.g.boards[board_idx]
+        self.g.sides[side_no].drawn_pool.remove(sp)
+        board.spell_hand[side_no].append(sp)
+        return {"ok": True}
+
+    def place_spell_under_tech(self, spell_id: int) -> dict:
+        """Place a drawn spell under the earliest empty tech slot (advancing tech
+        progress). Respects reservation so each board can still get one."""
+        side_no = self.g.current_side
+        side = self.g.sides[side_no]
+        if not side.metamagic:
+            # need to keep at least _reserved_for_boards spells for the boards
+            if len(side.drawn_pool) <= self._reserved_for_boards(side_no):
+                raise RuleError("must reserve a spell for each board")
+        sp = self._find_pool_spell(side_no, spell_id)
+        placed = False
+        for tc in self.g.tech_line:
+            if tc.teched_by == OPP[side_no]:
+                continue
+            if tc.teched_by is None and tc.spells_under[side_no] == 0:
+                tc.spells_under[side_no] = 1
+                placed = True
+                break
+        if not placed:
+            raise RuleError("no empty tech slot")
+        side.drawn_pool.remove(sp)
+        side.discard.append(sp.name)
+        return {"ok": True}
+
+    def tech_to(self, tech_index: int, spell_id: int) -> dict:
+        """Use a drawn spell to tech to a card that already has a spell under it."""
+        side_no = self.g.current_side
+        side = self.g.sides[side_no]
+        if not side.metamagic:
+            if len(side.drawn_pool) <= self._reserved_for_boards(side_no):
+                raise RuleError("must reserve a spell for each board")
+        tc = next((t for t in self.g.tech_line if t.index == tech_index), None)
+        if tc is None:
+            raise RuleError("no such tech card")
+        if tc.teched_by is not None:
+            if tc.teched_by == side_no:
+                raise RuleError("already teched")
+            if not side.copycat:
+                raise RuleError("opponent already teched this; need Copycat")
+        if tc.spells_under[side_no] < 1:
+            raise RuleError("must first place a spell under this card")
+        # extra cost from Tech Lock
+        extra = tc.tech_locked_by.count(OPP[side_no])
+        sp = self._find_pool_spell(side_no, spell_id)
+        needed = 1 + extra  # spells consumed
+        if needed > 1:
+            # need extra spells from pool
+            avail = [s for s in side.drawn_pool if s.id != spell_id]
+            if len(avail) < extra:
+                raise RuleError("not enough spells to pay Tech Lock cost")
+        # consume
+        side.drawn_pool.remove(sp)
+        side.discard.append(sp.name)
+        for _ in range(extra):
+            extra_sp = side.drawn_pool.pop()
+            side.discard.append(extra_sp.name)
+        tc.teched_by = side_no
+        self._grant_tech(side_no, tc)
+        return {"ok": True}
+
+    def _grant_tech(self, side_no: int, tc: TechCard):
+        side = self.g.sides[side_no]
+        if tc.is_unit:
+            side.pending_tech.append(tc.name)
+        else:
+            if tc.name == "Copycat":
+                side.copycat = True
+            elif tc.name == "Thaumaturgy":
+                side.thaumaturgy = True
+            elif tc.name == "Metamagic":
+                side.metamagic = True
+        self.g.log.append(f"Side {side_no} teched to {tc.name}.")
+
+    def buy_spell(self) -> dict:
+        side_no = self.g.current_side
+        side = self.g.sides[side_no]
+        cost = 4 * self.g.num_boards
+        if side.souls < cost:
+            raise RuleError("not enough souls to buy a spell")
+        side.souls -= cost
+        sp = self._draw_one(side_no, to_pool=True)
+        return {"ok": True, "spell_id": sp.id if sp else None}
+
+    def discard_for_mana(self, board_idx: int, spell_id: int) -> dict:
+        side_no = self.g.current_side
+        side = self.g.sides[side_no]
+        board = self.g.boards[board_idx]
+        hand = board.spell_hand[side_no]
+        sp = next((s for s in hand if s.id == spell_id), None)
+        if sp is None:
+            raise RuleError("spell not in hand")
+        hand.remove(sp)
+        side.discard.append(sp.name)
+        if not side.unlimited_mana:
+            side.mana += 1
+        return {"ok": True, "mana": side.mana}
+
+    def discard_for_souls(self, board_idx: int, spell_id: int) -> dict:
+        """Thaumaturgy: discard a spell for 2*N souls."""
+        side_no = self.g.current_side
+        side = self.g.sides[side_no]
+        if not side.thaumaturgy:
+            raise RuleError("requires Thaumaturgy")
+        board = self.g.boards[board_idx]
+        hand = board.spell_hand[side_no]
+        sp = next((s for s in hand if s.id == spell_id), None)
+        if sp is None:
+            raise RuleError("spell not in hand")
+        hand.remove(sp)
+        side.discard.append(sp.name)
+        side.souls += 2 * self.g.num_boards
         return {"ok": True}
