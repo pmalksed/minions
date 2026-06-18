@@ -377,9 +377,19 @@ class GameEngine:
         return {"ok": True, "undone": len(target), "cascade": cascade}
 
     def undo_unit(self, board_idx: int, unit_id: int, confirm: bool = False) -> dict:
+        """Right-click undo. For a unit in reinforcements, un-buy it (only if it
+        was bought this turn). For a unit on the board, undo its move/attack/
+        spawn/terrain actions this turn (but not the buy that created it)."""
+        board = self.g.boards[board_idx]
+        unit = board.units.get(unit_id)
+        if unit is not None and unit.coord is None:
+            return self.undo_actions(
+                lambda r: r.actor == unit_id and r.board == board_idx and r.kind == "buy",
+                confirm,
+            )
         return self.undo_actions(
             lambda r: r.actor == unit_id and r.board == board_idx
-            and r.kind in ("move", "attack", "spawn", "blink_ability"),
+            and r.kind in ("move", "attack", "spawn", "spawn_terrain", "blink_ability"),
             confirm,
         )
 

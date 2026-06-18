@@ -159,3 +159,45 @@ def test_undo_early_buy_keeps_later_spawn():
     assert res["cascade"] == 0  # spawn of Y must survive
     assert yid in eng.g.boards[0].units
     assert eng.g.boards[0].units[yid].coord == (2, 1)
+
+
+def test_right_click_reinforcement_unbuys():
+    eng = tiny_game()
+    eng.g.sides[1].teched = ["Skeleton"]
+    eng.g.sides[1].souls = 10
+    eng.g.first_turn = False
+    snapshot(eng)
+    r = eng.buy_unit(0, "Skeleton")  # cost 3 -> in reinforcements
+    uid = r["result"]["unit_id"]
+    assert eng.g.sides[1].souls == 7
+    res = eng.undo_unit(0, uid)  # right-click reinforcement = un-buy
+    assert res["ok"]
+    assert eng.g.sides[1].souls == 10
+    assert uid not in eng.g.boards[0].units
+
+
+def test_right_click_starting_reinforcement_noop():
+    eng = tiny_game()
+    # a reinforcement not bought this turn
+    z = add_unit(eng, 0, "Zombie", 1, None)
+    snapshot(eng)
+    res = eng.undo_unit(0, z.id)  # nothing to undo
+    assert not res["ok"]
+    assert z.id in eng.g.boards[0].units
+
+
+def test_right_click_onboard_does_not_unbuy():
+    eng = tiny_game()
+    eng.g.sides[1].teched = ["Skeleton"]
+    eng.g.sides[1].souls = 10
+    src = add_unit(eng, 0, "Skeleton", 1, (1, 1))
+    eng.g.first_turn = False
+    snapshot(eng)
+    r = eng.buy_unit(0, "Skeleton")
+    uid = r["result"]["unit_id"]
+    eng.spawn_unit(0, uid, (2, 1))
+    # right-click the on-board unit -> undoes spawn (back to reinforcements), NOT the buy
+    res = eng.undo_unit(0, uid)
+    assert res["ok"]
+    assert eng.g.boards[0].units[uid].coord is None  # back in reinforcements, still bought
+    assert eng.g.sides[1].souls == 7
