@@ -150,7 +150,7 @@ button.link { background: none; border: none; color: #b9a3ff; text-decoration: u
 .tt-stat { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 1px 0; }
 .tt-label { color: var(--muted); }
 .tt-keywords { margin-top: 6px; font-size: 11px; color: #b9a3ff; }
-.tt-text { margin-top: 6px; font-size: 12px; line-height: 1.4; color: #cfd2da; }
+.tt-text { margin-top: 6px; font-size: 12px; line-height: 1.4; color: #cfd2da; white-space: pre-wrap; }
 
 /* casting banner */
 .cast-banner { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);

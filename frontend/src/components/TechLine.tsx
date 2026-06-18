@@ -37,9 +37,13 @@ export default function TechLine({ game, defs, myTeam, isMyTurn, drawnSel, doAct
               key={tc.index}
               className={`tech-card ${teched ? 'teched side' + teched : ''} ${drawnSel != null && isMyTurn ? 'targetable' : ''}`}
               onClick={() => clickCard(tc.index)}
-              onMouseEnter={(e) => onHoverCard(tc.is_unit
-                ? { name: tc.name, def: { text: def?.text, summary: `Unit #${def?.index} — $${def?.cost}/${def?.rebate}` }, kind: 'spell', x: e.clientX, y: e.clientY }
-                : { name: tc.name, def: { text: specialText(tc.name) }, kind: 'spell', x: e.clientX, y: e.clientY })}
+              onMouseEnter={(e) => {
+                const lockNote = locked ? `\n\n🔒 Tech Lock: researching this costs ${tc.tech_locked_by.length} extra spell card(s).` : ''
+                const techNote = teched ? `\n\nResearched by Side ${teched}.` : ''
+                onHoverCard(tc.is_unit
+                  ? { name: tc.name, def: { text: `Unit #${def?.index} — cost $${def?.cost}/${def?.rebate}. ${def?.text || ''}${lockNote}${techNote}` }, kind: 'spell', x: e.clientX, y: e.clientY }
+                  : { name: tc.name, def: { text: specialText(tc.name) + lockNote + techNote }, kind: 'spell', x: e.clientX, y: e.clientY })
+              }}
               onMouseLeave={() => onHoverCard(null)}
             >
               <div className="tech-idx">{tc.index}</div>
