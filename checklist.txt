@@ -1,0 +1,70 @@
+MINIONS OF DARKNESS — IMPLEMENTATION CHECKLIST
+================================================
+
+PHASE 0: DISCOVERY & DATA EXTRACTION
+[x] Read instructions.txt fully
+[x] Explore assets directories
+[ ] Extract unit data from units/*.png -> data/units.json (23 units)
+[ ] Extract spell data from spells/*.png -> data/spells.json (~50 spells)
+[ ] Extract netherworld token data -> data/tokens.json (15 tokens)
+[ ] Extract board terrain grids from boards/*.png -> data/boards/*.json (10 boards)
+[ ] Define Zombie + Necromancer base + 10 nonbasic Necromancers in data
+
+PHASE 1: PROJECT SCAFFOLD
+[ ] Python backend skeleton (FastAPI) + game state model
+[ ] JS/TS frontend skeleton (Vite + React)
+[ ] .pm_harness/serve.json
+[ ] Hex grid math (axial coords, distance, neighbors, pathing up to 3)
+
+PHASE 2: CORE GAME MODEL (backend, pure python, tested)
+[ ] Board / Hex / Terrain representation
+[ ] Unit representation + stats + abilities
+[ ] Movement (with friendly pass-through pathing)
+[ ] Attack (normal, *, skull, flurry, range)
+[ ] Death, souls/rebate
+[ ] Spawn phase (spawn adjacency, terrain spawning)
+[ ] Reinforcements, buying units
+[ ] Income / souls collection
+[ ] Necromancer death -> board reset, VP
+[ ] Win conditions (VP thresholds, 8 graveyards, resignation)
+[ ] Nonbasic terrain (firestorm/whirlwind/earthquake/flood) entry rules
+[ ] Turn timer + end-of-turn resolution
+
+PHASE 3: TECH & SPELLS
+[ ] Tech line generation (interleave algorithm, 26 cards)
+[ ] Spell decks (10x common, 2x rare), draw, reshuffle
+[ ] Spell drawing N+1, buying, distribution to boards/tech line
+[ ] Teching mechanics (claim units, Copycat/Thaumaturgy/Metamagic)
+[ ] Mana (discard for mana, cantrips, sorceries cost)
+[ ] Implement each spell individually + test
+[ ] Duration spells (hourglass, expire next turn)
+
+PHASE 4: NETHERWORLD TOKENS
+[ ] Token flipping, pennying, relinquish mechanics
+[ ] Implement each token effect + test
+
+PHASE 5: UNDO SYSTEM
+[ ] Action log + dependency tracking
+[ ] Undo move/attack (minimal cascade)
+[ ] Undo spawn, undo buy
+[ ] Confirmation dialog for large cascades (>2)
+
+PHASE 6: FRONTEND UI
+[ ] Hex board rendering (terrain colors, units)
+[ ] Unit representation (name, move/atk/def corners, hourglass)
+[ ] Click-drag + click-click movement
+[ ] Tooltips (units w/ PNG, spells, tokens)
+[ ] Tech line UI + spell hand + reinforcements
+[ ] Multi-board layout
+[ ] Timer, end turn, souls/VP display
+
+PHASE 7: TESTS
+[ ] Unit test per unit
+[ ] Unit test per spell
+[ ] Unit test per token
+[ ] Integration tests on tiny boards
+
+PHASE 8: POLISH
+[ ] Special board terrains (Sorcerer's Lair, etc.)
+[ ] Starting game special rules
+[ ] Full playthrough QA

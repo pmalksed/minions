@@ -1,0 +1,274 @@
+Minions of Darkness is a board game that was developed by one of my friends about 15 years ago, and has had a devoted group of people who play it regularly several times a week ever since. I myself have played at least a thousand hours of this game, possibly even several thousand. It is played aross a big table by two teams of people. Your task today is to build a polished, professional-grade online implementation of this game. This is a large task, but is known to be well within your capabilities as a state-of-the-art AI.
+
+Basic rules overview
+
+The game is played on some number of boards (Let's say up to 10). Each board contains a hex grid of hexagonal tiles, each of which can have one of several different terrain types. Each side has some units, which live on those hexes. On each side's turn, that side may move and attack with each of their units once. Units always move, then attack; once they've attacked, they can no longer move. (They don't have to move if they don't want to, nor do they have to attack.) Then, at the end of each side's turn, once all of their units have finished moving and attacking, they can spawn new units. Once they're done spawning new units, each side collects income based on how much of their boards they control in total, which they can spend to buy new units or technology in the future. 
+
+Boards can be "won" by one side or another. We'll get into how that works exactly later, but the win condition of the game is to win at least a certain number of times. Every time a side wins a board, that board starts over, and the side that won gets 1 victory point. The first side to earn X victory points, where X is some increasing function of the number of boards that I'll describe later, is the winner.
+
+Boards
+
+There's 10 different boards that have been created for this game (which live in the boards/ directory). For each board, there's a "blue side" and a "yellow side," which is an artefact of the way we print these (since the boards are two maximum large pieces of paper). To look at what the boards really look like, I recommend concatenating each one side-by-side into a single PNG, in the way that causes the hex grids to fit together nicely. This should probably be the first thing you do.
+
+Each board has three basic hex types: normal, water, and graveyard. Normal hexes are generally green or yellow in background color; water hexes are blue in background color. Graveyard hexes are a dark grey color and filled with gravestones. The boards are drawn such that the boundaries of the water or the land don't necessarily match the hex boundaries perfectly; this is a stylistic choice, meant to make the boards look prettier. In general, though, it should be obvious what terrain type the vast majority of the hex is filled by, and that indicates which of the three basic types the hex is. In your implementation, you shouldn't bother replicating this stylistic choice; I recommend you simply color each hex uniformly according to its corresponding type.
+
+Also note that there are bridges on some maps. Those aren't a special terrain type; they're another stylistic way of representing a normal hex.
+
+A few of the maps (Sorcerer's Lair, Treacherous Pathways, Chaos Diamond, Apocalypse) have a few hexes that are special terrain types, not just one of the basic 3. We'll talk more about those later.
+
+There's a "starting hex" on each side of each board; it's a regular hex, but it's outlined in red to indicate that it's where each side's Necromancer begins the game.
+
+Units
+
+Each hex can only ever hold one unit. Units can move "through" other friendly units, but not through enemy units or through non-traversable terrain.
+
+The starting position on every board is that each side begins with their Necromancer on their starting hex (the hex on their side of the board that's outlined in red), surrounded by Zombies. 
+
+A Zombie is a unit with cost $2/0 (meaning "cost 2, rebate 0"), attack 1, defense 1, movement 1, range 1, Spawn, and the Lumbering ability.
+
+A Necromancer is a unit without a cost or rebate (players can never buy a new Necromancer, they function more like a chess king), attack *, defense 7, movement 1, range 1, Spawn, and the Persistent ability. It also has the "+1 soul/turn" ability, which I'll explain later.
+
+There's a lot to take in there, so let me try and explain it all.
+
+In general, when you're moving a unit, you can move it from the hex it's in to an adjacent hex, as many times as you want, until its movement points have been exhausted. (Both example units here have movement 1, but a unit with movement 3 would have 3 movement points, which means it can move from the hex it's in to an adjacent hex up to three times before its movement was exhausted.)
+
+Once a unit is done moving, it can attack. When a unit attacks, it attacks any enemy unit that is within its range (meaning at most that many hexes away in hex-grid distance) and deals as much damage as it has attack to that unit.
+
+If a unit has sustained a total amount of damage (from any number of sources) that equals or exceeds its defense number, the unit dies. When a unit dies, it's removed from the board, and the side that controlled is given a number of "souls"  (a.k.a. dollars) equal to the unit's rebate. 
+
+If a Necromancer dies, the side that controls it immediately loses the board it's on. The board is reset, and the side that killed the Necromancer gains 1 victory point. The goal of the game in some sense to kill as many of the opposing side's Necromancers as possible.
+
+To purchase a new unit, the side purchasing the unit must spend as many souls (a.k.a. dollars) as the unit's cost requires. A unit is purchased for a specific board; it shows up in that side's reinforcements for that board, until it is spawned onto the board on that side. Units can live in the reinforcements indefinitely before they are spawned; reinforcements are kind of a nether zone where they can't act or move but are just waiting to be spawned onto the board.
+
+Besides the ordinary attack type which I explained, which deals damage equal to a number, there are two special attack types:
+
+-Asterisk (*) attack: this means the defending unit is unsummoned (meaning sent to its side's reinforcements), rather than sustaining damage ordinarily.
+-Skull attack: this means the defending unit is killed. Necromancers, uniquely, are unaffected by Skull attack, but all other units are killed in a single shot by Skull attack.
+
+Of the two basic units (Zombies and Necromancers), players can always buy Zombies, and can never buy Necromancers. Besides those two units, there are 23 more nonbasic units. These 23 units are units that can *sometimes* be built; a team must "tech to" the unit in order to build it, via a process that I'll explain in more detail later. The 23 nonbasic unit types can be found in the units/ directory.
+
+The way to read each unit card in the units/ directory is as follows:
+
+-The top of the card: the unit's name.
+-The number in the upper-right of the card's art: the unit's index. In essence, the units are ordered 1 to 23, least advanced to most advanced.
+
+The unit's text box is the section at the bottom of the unit card.
+
+-The top of the text box: the unit's cost/rebate. I.e. $6/4 indicates a unit with cost $6 and rebate $4.
+-The left part of the text box: the unit's movement. Adjacent to the movement number is either footsteps or wings. Footsteps indicate the unit does not have Flying; wings indicate that the unit *does* have Flying. A zombie-looking icon in that spot indicates the unit is Lumbering.
+-The bottom-left of the text box: the unit's attack. Adjacent to the attack (which is a number, an asterisk, or a skull) is an icon, which is a sword, a bow-and-arrow with a little 2, or a cannon with a little 3. The sword indicates range 1, the bow-and-arrow indicates range 2, and the cannon indicates range 3. Some units' attack numbers are flanked on both sides by two weapons. Those units have the Flurry ability.
+-The bottom-right of the text box: the unit's defense. Adjacent to the defense number is a shield, if the unit is not Persistent, or an anchor, if the unit is Persistent. The shield or anchor can be surrounded by a red circle to indicate that the unit has Ward.
+-On the right of the text box: an icon for a couple of other abilities: Blink and Spawn.
+
+Here's what all these keyworded abilities do:
+-Flying: all units can enter Normal and Graveyard hexes. Only units with Flying can ever enter (or be spawned into) Water hexes. Flying units can also move "through" enemy units (even though that's not possible for ordinary units).
+-Lumbering: Units with Lumbering can only move *or* attack, not do both the way ordinary units can.
+-Flurry: Units with Flurry can split their attack as they choose among any number of targets within range. So, for instance, a unit with 5 attack and flurry, instead of needing to deal all 5 damage to a single target like most units would, could instead deal 1 damage to one unit, 2 damage to a second unit, and 2 damage to a third. As an implementation detail, you'll probably want to make it so that by default, attacking from a unit with flurry onto a unit without flurry spends as many attack points as is necessary to kill the targetted unit, but that there's a key you can hold that means "instead spend just one attack point at a time."
+-Persistent: this unit can never be returned to reinforcements, for any reason or by any ability (including Blink). If a Persistent unit would be reinforcements by some ability (such as a * attack), instead the Persistent unit suffers 1 damage.
+-Ward: targeting this unit with a spell requires the targetter to spend an additional mana.
+-Blink: At any point in the turn, this unit can be returned to its owner's reinforcements.
+-Spawn: At the end of the turn, new friendly units can be spawned adjacent to this unit. Newly spawned units can't move or attack the turned they're spawned; they also can't facilitate further spawning the turn they're spawned, even if they themselves have the Spawn ability.
+-Spawning nonbasic terrain: Some units can spawn specific nonbasic terrain types. This is done at the end of the turn, during the "spawn phase," at the same time as units are spawned. Nonbasic terrain can only be spawned into an empty hex.
+
+Nonbasic terrain
+
+There are four spawnable nonbasic terrain hexes:
+-Firestorm: only units with defense 4 or more can enter this hex.
+-Whirlwind: only units with Persistent can enter this hex.
+-Earthquake: only units with 2 or more movement points can enter this hex.
+-Flood: this is a water hex, so only units with Flying can enter this hex.
+
+The four nonbasic terrain hexes can be placed onto empty, normal hexes (so not water hexes, and not graveyards, and not hexes currently containing any unit). They modify that hex to have the additional constraint above for units to be allowed to enter. The modification persists until the same terrain type is spawned somewhere else on the board. Each of the nonbasic four terrain types can only ever appear once on a single board at once, so spawning it a second time elsewhere just moves the existing hex to the new spot.
+
+Spells and teching
+
+At the top of the screen, the "tech line" will be visible. The tech line is a list of the 23 nonbasic units in the units/ directory, with the order slightly perturbed as follows:
+
+-Split the 23 units into two halves, one group A of 12 units, and one group B of 11 units, at random.
+-Sort each group from smallest number to largest number.
+-Re-interleave the two groups, ABABABABABABABABABABABA. 
+
+In this way you get the list of units, roughly speaking ordered from 1 to 23, but with some mild perturbations. This keeps the games fresh and different from each other.
+
+On each side's turn, that side begins the turn by drawing N+1 spells from the spell deck, where N is the number of boards in the game. They can also "buy" additional spell cards by paying $4*N per spell card, where N is the number of boards. Each board receives one of the spells; a player acting on a given board should be able to click an unclaimed spell card to claim the spell card for themselves. Spell cards should also be placeable beneath the "tech line," which is the line of tech cards with their order slightly randomized. Each board must get exactly 1 spell; the rest are placed under the tech line. It should be possible to place spells under the tech line during the turn, but not so many spells that there wouldn't be enough to distribute 1 per board. (For example, if there were 3 boards, we would draw 4 spells. Imagine that team then bought an extra spell for $12. Now they would have 5 spells. They should have the ability to put up to 2 spells under the tech line now; the one extra by default, plus the one they bought, but 3 are reserved for the 3 boards.)
+
+When a spell that belongs to a given side (yellow or blue) is placed under the tech line, there are two kinds of things it can do:
+
+-It can go under the earliest tech card that doesn't already have a spell card underneath it.
+-It can go under a tech card that *does* already have a spell card underneath it. That causes that team to "tech to" that unit, and thereby permanently gain the right to build that unit, for the rest of the game, starting on that team's next turn. Teams can only do this for units that the opposing team has not teched to. In general, units that one team has claimed cannot be claimed by the other team.
+
+The text of spell cards that are put under the tech line doesn't matter at all. The text of spell cards only matters when they're assigned to a board.
+
+The spells that are distibuted to each board are spells that that board, on that side, can now hold in their hand. Spell cards are hidden from the opposing team; you can only see how many spell cards your opponents hold on each board, not what they are. A single board can accumulate any number of spell cards.
+
+There's also 3 additional tech cards at the end: Copycat, Metamagic, and Thaumaturgy. So in fact, there's really 26 total tech cards on the tech line (randomized into groups of 13 and 13 and sorted and then interleaved again), but only the first 23 are units. Teching to 24, 25, or 26 gives you the ability described instead of unlocking a specific unit.
+
+24 is Copycat: it reads "you can now tech to things your opponents have teched to. Both sides can tech to this ability."
+
+25 is Thaumaturgy: it reads "you can now discard spell cards for $2*N each, where N is the number of boards."
+
+26 is Metamagic: it reads "you can now freely assign any number of spell cards to the board or to the tech line."
+
+When spell cards are assigned to a board, they're used to affect that board. Each spell card has some special thing that it does. In general, the spell cards all do different things, and you'll need to implement each one individually. But there are a couple of special spell types that are indicated by an icon in the upper-left of the spell. 
+
+There are "sorceries," (e.g. Double Stumble) which are indicated by a crossed-out spell card icon in the upper-left of the spell card. These are especially expensive spells that require spending 1 mana to cast. 
+
+The main way to generate 1 mana is to discard any spell card from your hand. There are also some other ways to generate mana, like having a special Necromancer or by controlling special hexes on Sorcerer's Lair. But in general, you can generate 1 mana at any time by discarding any card from your hand. Cards that you've discarded leave your hand and do nothing.
+
+Cantrips are the other special kind of spell (e.g. Weaken). Those are indicated by a spell card icon in the upper-left of the spell card that isn't crossed out. When you play a cantrip, you get 1 mana.
+
+Some spells (e.g. Reposition) are indicated as "Spawn Phase Only" in the lower-right. These spells can only be cast during the spawn phase, after all units have finished moving and attacking.
+
+Some spells (e.g. Shield) have a little hourglass symbol in the lower-left. Those are "duration spells" and they last until the beginning of the player's next turn (i.e. through the opponent's turn). In general, defensive spells are duration spells. Units affected by a duration spell should have a little hourglass symbol on them that should tooltip to the spell(s) affecting them.
+
+Each side has its own dedicated spell deck. The spell deck consists of 10 copies of every common spell, and 2 copies of every rare spell. The common spells are Fester, Stumble, Unsummon, Shield, and Reposition. All other spells are rare.
+
+It's possible that a spell deck might run out of cards in it before the game is over. If that happens, all spell cards that have been used (i.e. are in some discard pile or another, not under the tech line and not in a player's hand) are reshuffled to make a new spell deck, which is then drawn from. There's so many spell cards that I don't think you should really need to worry about the case of "what happens if every single spell card in the deck is in someone's hand or under the tech line;" if that happens you can give players blank placeholder spell cards, if you like.
+
+End of turn
+
+Minions is played with a timer; by default 2 minutes long. The turn ends when either the timer runs out or when every board on the side whose turn it is has indicated they want to end the turn.
+
+At the end of the turn, a few different things happen:
+
+-Any units that have damage marked on them, that didn't receive enough damage to be destroyed, have all their damage un-marked. (Similar to in Magic: the Gathering, damage only lasts for the turn, not forever).
+-Any unspent mana is lost.
+-Of the cards that were drawn for the active team, if any boards on the active team didn't take a spell card, a random unassigned spell card is given to that board. Then, any remaining unassigned spell cards are placed under the tech line, advancing under the earliest tech card that doesn't already have a spell card from that team.
+-Any board that ended on that turn (either through a Necromancer being killed or through resignation) is reset, with all its units being removed (without any rebate being given for the removed units). If the board ended through a Necromancer being killed, the other team takes its turn on the new board. If the board ended through resignation, the other team can't move on the new board on the following turn, other than to give it a spell card or to buy units for that board's reinforcements. (The first move will be taken on that board by the side that resigned.)
+-New souls are gathered for the side that just took its turn. Each board collects 2 souls as a base number, plus 1 soul for every Graveyard hex that the side that just took its turn controls (i.e. currently has a unit occupying), plus 1 extra soul if the board has a Necromancer that indicates that it should collect 1 extra soul (for example, a standard Necromancer). The total number of souls collected by the side that just took its turn is the sum of all the all the soul collection amounts from each of its boards.
+
+Board ending and game winning
+
+There are three ways for a board to end: either a side kills the opposing side's Necromancer (in which case the killing side gets +1 victory point) or a side resigns the board (in which case the resigning side's opponent gets +1 victory point), or a side controls at least 8 graveyards at the *start* of their turn, before they've made any moves. (In that third case, that side automatically wins the board, and the opposing side takes the next turn on that board after it's been reset). The board resets in the way described in the earlier section. As a function of the number of boards in the game, the number of points required for a side to win the whole game varies as follows:
+
+1 board: 1 VP
+2 boards: 2 VP
+3 boards: 3 VP
+4 boards: 3 VP
+5 boards: 4 VP
+6 boards: 4 VP
+7 boards: 5 VP
+8 boards: 5 VP
+9 boards: 6 VP
+10 boards: 6 VP
+
+After a board ends, each side picks a new nonbasic Necromancer from 3 at random. The 3 are chosen at random from the following set of nonbasic Necromancers. Unlike the basic Necromancer, which has 7 defense and +1 soul/turn, all nonbasic Necromancers have the following base default stats:
+
+Attack *, defense 10, movement 1, range 1, Spawn, and the Persistent ability.
+
+Each nonbasic necromancer has some variation on the above or extra ability.
+
+Arcane Necromancer: also +1 soul/turn
+Armed Necromancer: instead of attack *, attack 3 + Flurry.
+Deadly Necromancer: instead of attack *, attack 10.
+Immortal Necromancer: instead of defense 10, defense infinity. (If you like, you can implement that as defense 999).
+Mounted Necromancer: instead of movement 1, movement 2 and Lumbering.
+Ranged Necromancer: instead of range 1, range 2.
+Sorcerer Necromancer: also unlimited mana. (If you like, you can implement this as +99 mana per turn).
+Zombie Necromancer: also +2 zombies/turn. (You get +2 Zombies in your reinforcements at the start of the turn for free).
+Terrain Necromancer: can spawn any terrains in adjacent hexes, according to the usual rules for terrain spawning.
+Unholy Necromancer: instead of attack *, attack *** (meaning attacks up to 3 times, and each attack unsummons)
+
+When boards reset, both sides pick their nonbasic Necromancer, which gets starts surrounded by 6 zombies as normal. The side whose turn it isn't can have a placeholder basic necromancer while we wait for it to be their turn so that they can make their starting necromancer decision. (In general, decisions should only be made by the side whose turn it is). If a board fails to decide which necromancer to start with before time runs out, they can just get a necromancer chosen at random for them. Replacing the placeholder necromancer with a given necromancer can just be an action you take like any other.
+
+Special rules for starting game
+
+At the start of the game, on top of the ordinary starting configuration, each board should start with an extra zombie in their reinforcements. (This is just for the start, not for later resets). The side that goes first, on their first turn, should be forbidden from spawning on that turn. (Only on that one turn.) Also, the side that goes second should start with an extra $6 per board.
+
+
+Movement implementation
+
+Unit movement does not need to be atomic. It's fine to move a unit in a few diffferent "chunks," i.e. move a unit with movement 3 once, then move and attack with a different unit, then move the first unit twice more.
+
+Once a unit has attacked at all, of course, it should be forbidden from moving further.
+
+In practical terms, movement on the board should support two different modes, just like in online chess: click-and-drag and click-and-click. I.e. in the second mode, you left-click once to select and then left-click again to move or attack.
+
+Remember that units can move through other friendly units without being able to stop on top of them, which implies that not all possible movement can simply be implemented as a series of single-hex moves. This means that some very rudimentary pathing needs to be implemented, where if you try and move a unit between a hex and another non-adjacent hex, you'll need to find the shortest legal path between those two hexes, if it exists. Fortunately, no units have movement more than 3, which is something you can assume in a hardcoded way if you like, so if you want to simply enumerate the possible hex paths of length up to 3, you can. I recommend keeping it simple rather than trying to solve the general problem of pathing on a hex grid.
+
+Casting spells on a specific target should work the same way: click-and-drag or click-and-click should both work. When dragging a unit or a spell card, it should show a ghost of the thing being dragged. When a unit or spell card is selected, it should of course have some kind of outline indicating that the object has been selected.
+
+Undoing
+
+You'll notice that a side only ever makes decisions of any kind when it's their turn. Everything that a side does on their turn without exception should be undoable. You should be able to undo attacks and moves by right-clicking a unit that has moved or attacked, in which case it should undo the moving/attacking unit's entire move. If things have happened since then, then you should do your best to undo only actions that happened since that actually depended on it.
+
+This is going to be the trickiest part of the implementation and will require your intelligence and judgment in order to get right. Fortunately, you are in fact extremely smart and have very good judgment, so I trust you will be able to get this right. But this undo system is a large part of what will make playing this game feel good. Basically, if I move and attack with unit A, and then move and attack with unit B, then I want to in general be able to undo my move with unit A without also undoing my attack with unit B, unless of course my move with unit B *relied* on my move with unit A. (For example, because unit B ended on unit A's starting hex, or because unit B ended on a hex that initially contained an enemy unit was cleared by an attack by unit A, or something like that).
+
+You should do your best to make the unit undo system be as permissive as possible. In fact, I honestly care more that the undo system basically works as I described, than that it has zero bugs of any kind. If there's a way to game the system in some way, and gain an advantage through clever undos, that's bad, but it's not as bad for the game being fun as the undo system being some much simpler, brute thing like "have an undo queue and if you want to undo an early action you undo literally everything that comes after it." Please do your best to make the undo system respect the game's intergrity, draw the boundaries somewhere reasonable, be proactive about fixing edge cases, but the thing that really matters is that the undo system works 99+% of the time and feels good to play with (which means undoing as little as reasonably possible when a player undoes an action).
+
+Right-clicking a spawned unit should undo the spawn and send that unit back to reinforcements. Right-clicking a unit in reinforcements that was bought this turn should un-buy it and give you the souls you spent back. (Right-clicking a unit in reinforcements that *wasn't* bought this turn should do nothing, of course. You lose the right to undo anything once the turn rolls.)
+
+Some undos might cause a large cascade of effects, like if you did an early attack that lots of things depended on. Any undo that would cause a large cascade (e.g. more than 2 other things undone) should have a confirmation dialog that warns the player how many actions they're about to undo.
+
+Tooltips
+
+The representations of the units on the board and the spells in hand should be fairly minimal; just a name for the spells suffices, and for units on the board, an artless summary is good enough. For the units on the board, their representation will need to be fairly dense, because even though we're excluding the keywords and rules text, we'll still need to represent:
+
+-The unit name (in the center of the unit hexagon)
+-The unit movement points (on the left corner of the hexagon. It should show the full number of movement points when it has movement points left, counting down if it has fewer available, e.g. because it already spent some of its movement points.) 
+-Similarly, the attack number in the lower-left corner of the hexagon should show how many attack points are left (for a flurry unit) or simply be greyed out if used (for a non-flurrying unit). It can show * for unsummon-attack or S for skull-attack. 
+-The lower-right corner of the hexagon should show a number for remaining defense, reduced by the amount of damage taken this turn. 
+
+In general, with these unit representations, don't bother with all the bells and whistles that are on the full unit card. E.g. no need for anchors, cannons, etc. Just the name and those three numbers are enough. Numbers that are lower than the unit's base stats should be shown in red. Numbers that are higher than the base stats should be shown in green. On the right corner of the unit representation can be the hourglass that shows up if the unit is affected by a duration spell.
+
+Hovering the unit should bring up a full unit tooltip, that shows a matching PNG for the unit from the units/ directory (if one exists) and that also shows a more detailed version of the unit's summary, complete with X/Y for any stat that has an updated number X and base number Y. You can throw together SVGs for any unit that doesn't have a PNG (like zombies or necromancers); it doesn't need to be pretty, just functional.
+
+Hovering a spell should similarly bring up a full spell tooltip, which includes the text of the spell and keywords like Duration, Spawn phase-only, Sorcery, and Cantrip.
+
+Each unit should have a hex that's almost as big as a terrain hex (since it wants to be as big as possible so you can see what the unit is) but leaves enough room in between the unit hex and the background hex that you can still see what the terrain type of the background hex. The tooltip can show an enlarged version of the background hex behind the unit, also (and can show the just the hex terrain in the case you're hovering an empty hex).
+
+Spawn Phase issues
+
+The second set of issues around implementation is around the spawn phase. On paper, the rules say that you attack and move with each of your units, and then once you're done attacking and moving with ALL your units, then you can spawn units (and special terrain hexes).
+
+In practice, though, that's not how people play the game. The way people actually play the game is more ad hoc, moving and attacking with some units, spawning some units next to a unit with spawn, then doing some more moving and attacking with some different units. So long as the eventual state is consistent with having followed the constraints, it's permissible to interleave actions like this, even though it's forbidden by the literal text of the rules.
+
+Similarly, I think this permissiveness is going to be absolutely necessary for playing the game to feel good to players. Mostly, the consequences of this are:
+
+-Once a unit has been spawned off of, it can no longer move or attack, of course.
+-Some spells (like Reposition or Blink) move a unit during the spawn phase (off the board entirely, in the case of Blink). A spell like that should leave a "ghost" of the moved unit behind, and prevent new units from entering that hex on the same turn (since technically, the unit repositioned out during the spawn phase, which happens after all units are done moving, so that hex was actually still occupied at the time the new unit was trying to move in).
+(Note that confusingly, the spell Blink can only be used during the spawn phase, but the keyword Blink which appears on some units is an ability that can be used at any time. Probably that should let you click and click or click and drag the unit back to the reinforcements.)
+
+Netherworld tokens
+
+Every turn, each side (not each board, each side collectively) flips one Netherworld token. Each Netherworld token is printed as a triangle; the PNGs in your directory, weirdly, are not triangular, but you can see the shape of the text inside them forms a triangle. Also, you should probably flip them all over so they're easier to read; not sure why they're all upside-down. 
+
+When a Netherworld token (or "triangle", colloquially) is flipped, it's pointed towards the side that flipped it. That side is the one that's responsible for "pennying" the triangle proactively, while the opposing side (the one that the triangle faces away from) only needs to penny the triangle reactively. More concretely:
+
+If the triangle is pointed towards your side, on your turn, you must either increase the number of souls you've placed on the triangle to be strictly more than the amount the opposing team has placed, or relinquish the triangle.
+
+If the triangle is pointed away from your side, on your turn, you must either increase the number of souls you've placed on the triangle to be *at least as many* (but equal is okay) as the opposing team has placed, or relinquish the triangle. If you placed strictly more than the opposing team on the triangle, you then turn the triangle towards yourself.
+
+When you relinquish the triangle, you then take *all* the souls placed on the triangle placed by both teams, but you give the triangle itself (which grants a powerful one-time ability) to the opposing team.
+
+A triangle your team has gained can be used at some point on when it's your team's turn. All the different triangles have descriptions that will hopefully make clear what they do. A few oddities:
+
+-Most of the triangles which grant units or other boons to a board (Zombies Rise, Mana Well) grant them to every board. The only exception is Shadowlord, which grants only a single board a Shadowlord. Probably when you use that triangle you should also need to specify which board it's going to, maybe via a drop-down. The triangle Reinforce also makes one unit free; if you like, it might be simpler to implement it as, "the *next* unit you buy is free."
+
+-The default amount that you should penny each triangle (including the new one that flips) is the minimum required to keep the triangle on the board (not 0). Take the souls necessary to do all that pennying out of the side's bank at the start of the turn and penny all the triangles for that side automatically; then give each triangle its own little number with +/- buttons on top and bottom (and maybe also an enterable/focusable field for the number itself, which submits on enter). Changes to the numbers of souls on each triangle need not be undoable, but relinquishing a triangle (probably by double-clicking it?) should be undoable. Tooltips for triangles should work the same as for spells, with the triangles represented by a small name-only triangle that then has a larger tooltip that explains what it does. If there's not enough money in the bank to penny all the triangles (a rare occurrence) then penny as many triangles as possible from earliest-to-oldest (or whatever), and all triangles that are under-pennied should have a red outline to indicate that they will be relinquished at the end of the turn if they are not pennied further. (That should be true in general.) At the end of the turn, relinquish all triangles that should be relinquished.
+
+-Relinquishing a triangle (along with putting spell cards under the tech line) should maybe belong
+
+General principles for implementing stuff
+
+Implementing this is going to require plenty of micro judgement calls; do what seems reasonable to you in each case. E.g. lots of random things I haven't discussed make changes to stuff; those changes should in some way be represented in a way players can see (for example, Tech Lock makes teching to a specific card more expensive; that should be visible somehow, ideally some icon on the affected tech card that tooltips back to Tech Lock). 
+
+Do your best to implement as much as you can, but if there are one or two spell cards or Netherworld Tokens that are a huge pain to make work with the rest of the game, it's okay to exclude them from the online version. All the units should be there, and ideally 90+% of the spells and Netherworld Tokens, and implement as much as you can, but if you're really stuck you can exclude stuff that is causing you a ton of grief. E.g. the spell Transfer might be really annoying to make work with undos, I'm not sure, in which case you could cut Transfer.
+
+Try to make the UI look good and have a nice layout and make sense. You have a really good eye for this stuff; use it!
+
+Tech stack
+
+Please implement the game using a Javascript or Typescript frontend and a Python backend. The game's state management can use whatever you like; in the past I've used SQLite for games like this, but you can even just write JSON files if you like.
+
+The game should be playable in the browser, e.g. at baseurl.com/minions?gameId=4&team=1 or something like that. Team 1 should be yellow and Team 2 should be blue (a different shade of blue from the water, of course). Don't worry at all about authentication; it's possible to "cheat" by entering the other team's team number into the browser URL, and that's totally fine; I'm not worried about that.
+
+The version you make can just run locally; I'll worry about deploying it to my server once you've completed it. You don't need to worry about any of that.
+
+You are empowered to run whatever shell commands you like in the course of building this app.
+
+Tests
+
+Make sure to write tests for each part of the game. Every spell, every unit, and every netherworld token should have a dedicated test. Even though every board in the game is a 10x10 hex diamond, I recommend you have helper functions that let you make much smaller boards for testing, that test specific interactions. Make lots of unit tests, but also make lots of small integration tests that run a mini version of the game on a tiny board to test a specific interaction.
+
+I recommend you keep a checklist of everything you've figured out you need to do, in a (currently empty) checklist.txt file in the root directory, and then pick off items on the checklist one after the other as you implement them. It's going to be a big checklist! But you'll get to everything in due course. Use git to version your project as you build; I've initialized an empty repository in the root directory. You are empowered to run all the git commands you want as you go. No need to use GitHub, though.

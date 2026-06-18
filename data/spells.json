@@ -1,0 +1,497 @@
+[
+  {
+    "name": "Absorb",
+    "text": "The first attack against target friendly minion has no effect.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Blink",
+    "text": "Target minion gains Blink.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Blockade",
+    "text": "Target an empty plain hex adjacent to one of your units. It can't be occupied or moved through until your next turn.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Cleave",
+    "text": "When target minion attacks, it makes an additional strength 1 attack against a different target minion in range.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Counterattack",
+    "text": "When target friendly minion is attacked, also deal its damage to the attacker if the attacker is within its range.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Critical Hit",
+    "text": "Target minion takes damage from the previous attack again.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Dismember",
+    "text": "Deal 3 damage to target damaged minion.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Double Stumble",
+    "text": "Move target damaged minion up to 2 hexes.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Drain",
+    "text": "Your opponent must power an extra sorcery next turn.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Earthquake",
+    "text": "Target unit can spawn the Earthquake tile this turn. Only units with at least 2 (base) speed can use the tile.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Farspawn",
+    "text": "Target unit can spawn 1 unit up to 2 hexes away from itself this turn.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Fester",
+    "text": "Deal 1 damage to target damaged minion.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": false
+  },
+  {
+    "name": "Firestorm",
+    "text": "Target unit can spawn the Firestorm tile this turn. Only units with at least 4 (base) defense can use the hex.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Flood",
+    "text": "Target unit can spawn the Flood tile this turn. Only units with (base) flying can use the hex.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Force Back",
+    "text": "Move target damaged enemy minion 1 hex. You cannot attack that minion for the rest of this turn.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Freeze Ray",
+    "text": "Target minion cannot attack.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Impending Doom",
+    "text": "Destroy target damaged enemy minion at the end of your opponent's next turn.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Into the Void",
+    "text": "Target friendly minion makes an additional unsummon attack against an enemy minion in range.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Lesser Spawn",
+    "text": "Target minion gains spawn, but can only spawn 1 new unit.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Lumbering",
+    "text": "Target minion is lumbering.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Mana Well",
+    "text": "You have unlimited mana this turn.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Mass Fester",
+    "text": "Choose up to three damaged enemy minions. Deal 1 damage to each of them.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Nerf",
+    "text": "Target enemy minion gets -2 attack (min. 1) until end of turn.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Normalize",
+    "text": "Remove a terrain tile from the map.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Persistent",
+    "text": "Target minion gains persistent.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Portal",
+    "text": "Exchange the position of two friendly minions. Both units become exhausted.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Protection",
+    "text": "Target minion gets +3 defense.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Raise Zombie",
+    "text": "Target unit can spawn a free zombie this turn.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Ray of Enfeeblement",
+    "text": "Set the attack of target enemy minion to 1.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Repeat",
+    "text": "Take a spell which you played this turn back into your hand.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Reposition",
+    "text": "Move target friendly minion 1 hex. It becomes exhausted.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": false
+  },
+  {
+    "name": "Retreat",
+    "text": "Move target friendly minion that attacked this turn 1 hex. It becomes exhausted.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Shackle",
+    "text": "Target minion cannot move more than 1 hex nor attack at range beyond 1 (even if its normal speed or range would allow it to).",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Shield",
+    "text": "Target minion gains ward and has it's defense is doubled.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": false
+  },
+  {
+    "name": "Soul Catcher",
+    "text": "If target minion would die, unsummon it instead.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Spawn",
+    "text": "Target minion gains Spawn.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Steal",
+    "text": "Choose a random card from opponent's hand, and play it later this turn as though it were yours (or discard it for 1 mana as normal).",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Sticky",
+    "text": "Enemy minions adjacent to target friendly minion can't move. (This effect ends if the friendly minion is removed.)",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Stored Strength",
+    "text": "Trade this spell to your Overlord for another that he drew this turn (he gets to put this one in the Tech Line). In 1v1 put this under the tech line and take both spells you drew.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Stumble",
+    "text": "Move target damaged minion 1 hex.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": false
+  },
+  {
+    "name": "Sunder",
+    "text": "When target minion attacks, it makes an additional strength 2 attack against a different target minion in range.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Taunt",
+    "text": "Target a friendly minion. Enemy minions can't attack units other than this one while they are adjacent to this minion.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Teleport",
+    "text": "Move a friendly minion to any hex within 2 from it. It becomes exhausted.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Terraform",
+    "text": "Target unit can spawn any one terrain tile this turn. Only the designated units can enter the space.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Thorns",
+    "text": "When target friendly minion is attacked, deal 1 damage to the attacker.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Transfer",
+    "text": "Take a spell card from a teammate.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Trap",
+    "text": "Choose a damaged enemy minion. Move it 1 hex, then deal 1 damage to it.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Undead Fortitude",
+    "text": "Zombies you control gain +1 Defense.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Undying",
+    "text": "The first time target friendly minion would die, resummon it in place at full health and discard all Duration spells on it.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Unholy Might",
+    "text": "Your Necromancer makes an additional unsummon attack against target minion at range 1 this turn.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Unsummon",
+    "text": "Return target damaged minion to its owner's reinforcements.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": false
+  },
+  {
+    "name": "Weaken",
+    "text": "Target minion has -1 attack (a minion with less than 1 attack cannot attack).",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": true,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Whirlwind",
+    "text": "Target unit can spawn the Whirlwind tile this turn. Only units with (base) persistent can use the hex.",
+    "sorcery": false,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": true,
+    "rare": true
+  },
+  {
+    "name": "Wild Card",
+    "text": "Target a damaged enemy minion. Choose one: deal 1 damage to that minion; unsummon that minion; or move that minion 1 hex.",
+    "sorcery": true,
+    "cantrip": false,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  },
+  {
+    "name": "Wing Clip",
+    "text": "Target enemy minion that isn't on a water tile loses flying.",
+    "sorcery": false,
+    "cantrip": true,
+    "duration": false,
+    "spawn_phase_only": false,
+    "rare": true
+  }
+]
