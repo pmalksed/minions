@@ -754,9 +754,15 @@ class GameEngine:
         self._check_win()
         if g.phase == "gameover":
             return {"ok": True, "winner": g.winner}
-        # 7. clear ghosts, advance side
+        # 7. clear ghosts, advance side; reset this side's transient debuffs/buffs
         for b in g.boards:
             b.ghosts = []
+        s = g.sides[actor_side]
+        s.spell_cost_multiplier = 1.0
+        s.extra_sorcery_cost = 0
+        s.banned_unit = None
+        s.spells_only_research = False
+        s.free_unit_pending = False
         g.first_turn = False
         g.current_side = OPP[actor_side]
         g.turn_number += 1
@@ -1232,7 +1238,7 @@ class GameEngine:
     def _do_buy_spell(self, rec: ActionRecord, replay: bool):
         side_no = self.g.current_side
         side = self.g.sides[side_no]
-        cost = 4 * self.g.num_boards
+        cost = round(4 * self.g.num_boards * side.spell_cost_multiplier)
         if side.souls < cost:
             raise RuleError("not enough souls to buy a spell")
         side.souls -= cost
