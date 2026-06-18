@@ -35,6 +35,8 @@ def apply(eng, rec, replay):
     sp = eng._find_spell_in(hand, rec.params["spell_id"])
     if sp is None:
         raise RuleError("spell not in hand")
+    if side.spells_only_research:
+        raise RuleError("Nothing New: spells can only be placed under the tech line this turn")
     name = sp.name
     sdef = spell_defs().get(name, {})
     handler = REGISTRY.get(name)

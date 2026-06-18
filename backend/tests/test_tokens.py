@@ -174,3 +174,28 @@ def test_penny_survives_undo_of_other_action():
     assert res["ok"]
     assert eng.g.tokens[-1].pennies[1] == 3  # penny preserved through re-sim
     assert eng.g.sides[1].souls == 17
+
+
+def test_nothing_new_restricts_opponent():
+    eng = tiny_game()
+    idx = give_token(eng, "Nothing New")
+    snapshot(eng)
+    use(eng, idx)
+    assert eng.g.sides[2].spells_only_research is True
+
+
+def test_nothing_new_blocks_cast_and_claim():
+    from app.engine.state import Spell
+    eng = tiny_game(num_boards=1)
+    eng.g.sides[1].spells_only_research = True
+    sp = Spell(id=eng._new_spell_id(), name="Fester")
+    eng.g.boards[0].spell_hand[1].append(sp)
+    pooled = Spell(id=eng._new_spell_id(), name="Shield")
+    eng.g.sides[1].drawn_pool.append(pooled)
+    add_unit(eng, 0, "Skeleton", 2, (2, 2)).damage = 1
+    snapshot(eng)
+    with pytest.raises(Exception):
+        eng.claim_spell(0, pooled.id)
+    with pytest.raises(Exception):
+        eng.perform(1, {"type": "cast_spell", "board": 0, "spell_id": sp.id,
+                        "target": [u for u in eng.g.boards[0].units.values() if u.owner == 2][0].id})

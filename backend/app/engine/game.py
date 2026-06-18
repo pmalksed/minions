@@ -1272,6 +1272,8 @@ class GameEngine:
     def _do_claim_spell(self, rec: ActionRecord, replay: bool):
         side_no = self.g.current_side
         side = self.g.sides[side_no]
+        if side.spells_only_research:
+            raise RuleError("Nothing New: spells can only be placed under the tech line this turn")
         sp = self._find_spell_in(side.drawn_pool, rec.params["spell_id"])
         if sp is None:
             raise RuleError("spell not in drawn pool")
