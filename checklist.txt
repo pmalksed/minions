@@ -22,7 +22,7 @@ PHASE 2: CORE GAME MODEL (backend, pure python, tested)
 [x] Movement (with friendly pass-through pathing)
 [x] Attack (normal, *, skull, flurry, range)
 [x] Death, souls/rebate
-[ ] Spawn phase (spawn adjacency, terrain spawning)
+[x] Spawn phase (spawn adjacency, terrain spawning)
 [x] Reinforcements, buying units
 [x] Income / souls collection
 [x] Necromancer death -> board reset, VP
@@ -40,8 +40,8 @@ PHASE 3: TECH & SPELLS
 [x] Duration spells (hourglass, expire next turn)
 
 PHASE 4: NETHERWORLD TOKENS
-[ ] Token flipping, pennying, relinquish mechanics
-[ ] Implement each token effect + test
+[x] Token flipping, pennying, relinquish mechanics
+[x] Implement each token effect + test
 
 PHASE 5: UNDO SYSTEM
 [x] Action log + dependency tracking
@@ -59,10 +59,10 @@ PHASE 6: FRONTEND UI
 [x] Timer, end turn, souls/VP display
 
 PHASE 7: TESTS
-[ ] Unit test per unit
-[ ] Unit test per spell
-[ ] Unit test per token
-[ ] Integration tests on tiny boards
+[x] Unit test per unit
+[x] Unit test per spell
+[x] Unit test per token
+[x] Integration tests on tiny boards
 
 PHASE 8: POLISH
 [ ] Special board terrains (Sorcerer's Lair, etc.)

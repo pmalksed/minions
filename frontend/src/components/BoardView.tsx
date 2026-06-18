@@ -122,6 +122,14 @@ export default function BoardView(props: Props) {
     props.onAction({ type: 'undo_unit', board: board.index, unit: u.id })
   }
 
+  function doubleClickUnit(u: UnitState) {
+    // Blink keyword: return the unit to reinforcements at any time.
+    if (!isMyTurn || u.owner !== myTeam) return
+    if (defs.units[u.type]?.blink) {
+      props.onAction({ type: 'blink_ability', board: board.index, unit: u.id })
+    }
+  }
+
   // drag handlers
   function onMouseDownUnit(e: React.MouseEvent, u: UnitState) {
     if (e.button !== 0) return
@@ -237,6 +245,7 @@ export default function BoardView(props: Props) {
               key={u.id} u={u} def={def} cx={cx} cy={cy}
               selected={selected} atkTarget={isAtkTarget}
               onClick={() => clickHex(u.coord![0], u.coord![1])}
+              onDoubleClick={() => doubleClickUnit(u)}
               onContextMenu={(e: React.MouseEvent) => rightClickUnit(e, u)}
               onMouseDown={(e: React.MouseEvent) => onMouseDownUnit(e, u)}
               onMouseEnter={(e: React.MouseEvent) => props.onHoverUnit(u, def, e.clientX, e.clientY)}
@@ -250,7 +259,7 @@ export default function BoardView(props: Props) {
   )
 }
 
-function UnitGlyph({ u, def, cx, cy, selected, atkTarget, onClick, onContextMenu, onMouseDown, onMouseEnter, onMouseLeave }: any) {
+function UnitGlyph({ u, def, cx, cy, selected, atkTarget, onClick, onDoubleClick, onContextMenu, onMouseDown, onMouseEnter, onMouseLeave }: any) {
   if (!def) return null
   const color = u.owner === 1 ? '#d9b43a' : '#3a78d9'
   const dark = u.owner === 1 ? '#7a6010' : '#103a7a'
@@ -277,7 +286,7 @@ function UnitGlyph({ u, def, cx, cy, selected, atkTarget, onClick, onContextMenu
   const defColor = u.damage > 0 ? '#ff7b7b' : '#fff'
   return (
     <g
-      onClick={onClick} onContextMenu={onContextMenu} onMouseDown={onMouseDown}
+      onClick={onClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onMouseDown={onMouseDown}
       onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}
       style={{ cursor: 'pointer', opacity: fresh ? 0.55 : 1 }}
     >
