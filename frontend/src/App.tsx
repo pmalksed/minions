@@ -20,15 +20,17 @@ interface CastingState {
 
 function useQuery() {
   const p = new URLSearchParams(window.location.search)
+  const t = p.get('timer')
   return {
     gameId: p.get('gameId') || 'demo',
     team: Number(p.get('team') || '1'),
     numBoards: Number(p.get('boards') || p.get('num_boards') || '2'),
+    timer: t == null ? null : Number(t),
   }
 }
 
 export default function App() {
-  const { gameId, team, numBoards } = useQuery()
+  const { gameId, team, numBoards, timer } = useQuery()
   const [defs, setDefs] = useState<Defs | null>(null)
   const [game, setGame] = useState<GameState | null>(null)
   const [sel, setSel] = useState<Selection | null>(null)
@@ -44,8 +46,8 @@ export default function App() {
   useEffect(() => { fetchDefs().then(setDefs) }, [])
 
   const refresh = useCallback(async () => {
-    try { setGame(await fetchGame(gameId, team, numBoards)) } catch { /* ignore */ }
-  }, [gameId, team, numBoards])
+    try { setGame(await fetchGame(gameId, team, numBoards, timer)) } catch { /* ignore */ }
+  }, [gameId, team, numBoards, timer])
 
   useEffect(() => {
     refresh()
@@ -144,7 +146,9 @@ export default function App() {
             : (isMyTurn ? 'YOUR TURN' : `Side ${game.current_side}'s turn`)}
         </div>
         <div className="stat-chip">Turn {game.turn_number}</div>
-        {timeLeft != null && <div className={`stat-chip timer ${timeLeft < 20 ? 'low' : ''}`}>⏱ {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}</div>}
+        {timeLeft != null
+          ? <div className={`stat-chip timer ${timeLeft < 20 ? 'low' : ''}`}>⏱ {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}</div>
+          : <div className="stat-chip timer">⏱ off</div>}
         <div className={`stat-chip you side${team}`}>You: Side {team} ({team === 1 ? 'Yellow' : 'Blue'})</div>
         <div className="stat-chip souls">◎ {mySide.souls} souls</div>
         <div className="stat-chip mana">✦ {mySide.unlimited_mana ? '∞' : mySide.mana} mana</div>

@@ -7,8 +7,10 @@ export async function fetchDefs(): Promise<Defs> {
   return r.json()
 }
 
-export async function fetchGame(id: string, team: number, numBoards: number): Promise<GameState> {
-  const r = await fetch(`${API}/games/${id}?team=${team}&num_boards=${numBoards}`)
+export async function fetchGame(id: string, team: number, numBoards: number, timer?: number | null): Promise<GameState> {
+  let url = `${API}/games/${id}?team=${team}&num_boards=${numBoards}`
+  if (timer != null) url += `&timer=${timer}`
+  const r = await fetch(url)
   if (!r.ok) throw new Error('fetch failed')
   return r.json()
 }

@@ -59,8 +59,15 @@ def create_game(req: CreateReq):
 
 
 @app.get("/api/games/{game_id}")
-def get_game(game_id: str, team: int = Query(1), num_boards: int = Query(2)):
+def get_game(game_id: str, team: int = Query(1), num_boards: int = Query(2),
+             timer: Optional[int] = Query(None)):
     eng = store.get_or_create(game_id, num_boards=num_boards)
+    if timer is not None and timer != eng.g.timer_seconds:
+        # dev/QA control: set per-turn timer length (0 disables auto-end)
+        eng.g.timer_seconds = timer
+        if eng.g.phase != "gameover":
+            import time as _t
+            eng.g.turn_deadline = None if timer <= 0 else _t.time() + timer
     eng.check_timer()
     store.save(eng)
     return eng.g.to_dict(include_hidden_for=team)

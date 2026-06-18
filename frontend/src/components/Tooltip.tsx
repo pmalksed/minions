@@ -3,6 +3,7 @@ import { assetUrl } from '../api'
 
 export function UnitTooltip({ u, def, x, y }: { u: UnitState; def: UnitDef; x: number; y: number }) {
   if (!def) return null
+  const hasPng = def.index >= 1 && def.index <= 23
   const png = `${def.name}2.png`
   const stat = (label: string, cur: number | string, base: number | string) => (
     <div className="tt-stat">
@@ -26,7 +27,9 @@ export function UnitTooltip({ u, def, x, y }: { u: UnitState; def: UnitDef; x: n
     <div className="tooltip" style={style}>
       <div className="tt-head">{def.name}{def.is_necromancer ? ' (Necromancer)' : ''}</div>
       <div className="tt-body">
-        <img className="tt-img" src={assetUrl('unit', png)} onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+        {hasPng
+          ? <img className="tt-img" src={assetUrl('unit', png)} onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+          : <UnitSvg name={def.name} necro={!!def.is_necromancer} />}
         <div className="tt-stats">
           {stat('Move', moveLeft, def.movement)}
           {stat('Atk', def.flurry ? `${Number(def.attack) - u.attack_used}` : atkStr, atkStr)}
@@ -38,6 +41,18 @@ export function UnitTooltip({ u, def, x, y }: { u: UnitState; def: UnitDef; x: n
       {keywords.length > 0 && <div className="tt-keywords">{keywords.join(' · ')}</div>}
       {def.text && <div className="tt-text">{def.text}</div>}
     </div>
+  )
+}
+
+function UnitSvg({ name, necro }: { name: string; necro: boolean }) {
+  // Simple generated art for units without a PNG (Zombies, Necromancers).
+  return (
+    <svg className="tt-img" viewBox="0 0 110 150" width={110} height={150}>
+      <rect x="0" y="0" width="110" height="150" rx="8" fill="#1a1d24" stroke="#353a45" />
+      <polygon points="55,18 92,40 92,82 55,104 18,82 18,40" fill={necro ? '#3a2a52' : '#3a4a2a'} stroke="#6a6f7a" strokeWidth="2" />
+      <text x="55" y="64" textAnchor="middle" fontSize="34" fill="#cfd2da">{necro ? '☠' : '🧟'}</text>
+      <text x="55" y="128" textAnchor="middle" fontSize="13" fill="#e7e9ee" fontWeight="700">{name}</text>
+    </svg>
   )
 }
 

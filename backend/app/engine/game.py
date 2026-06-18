@@ -214,7 +214,7 @@ class GameEngine:
         # snapshot for undo
         self._take_snapshot()
         g.action_log = []
-        g.turn_deadline = time.time() + g.timer_seconds
+        g.turn_deadline = None if g.timer_seconds <= 0 else time.time() + g.timer_seconds
 
     def check_timer(self) -> bool:
         """If the turn timer has expired, auto-resolve necro choices and end the
