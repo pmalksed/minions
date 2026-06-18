@@ -1,0 +1,102 @@
+{
+  "basic": {
+    "name": "Necromancer",
+    "movement": 1,
+    "flying": false,
+    "lumbering": false,
+    "attack": "*",
+    "range": 1,
+    "flurry": false,
+    "defense": 7,
+    "persistent": true,
+    "ward": false,
+    "blink": false,
+    "spawn": true,
+    "spawns_terrain": [],
+    "soul_bonus": 1,
+    "text": "+1 soul/turn",
+    "abilities": []
+  },
+  "nonbasic": [
+    {
+      "name": "Arcane Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": "*", "range": 1, "flurry": false,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 1,
+      "text": "Attack *, Defense 10. Also +1 soul/turn.", "abilities": []
+    },
+    {
+      "name": "Armed Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": 3, "range": 1, "flurry": true,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 0,
+      "text": "Attack 3 + Flurry, Defense 10.", "abilities": []
+    },
+    {
+      "name": "Deadly Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": 10, "range": 1, "flurry": false,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 0,
+      "text": "Attack 10, Defense 10.", "abilities": []
+    },
+    {
+      "name": "Immortal Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": "*", "range": 1, "flurry": false,
+      "defense": 999, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 0,
+      "text": "Attack *, Defense infinity.", "abilities": []
+    },
+    {
+      "name": "Mounted Necromancer",
+      "movement": 2, "flying": false, "lumbering": true,
+      "attack": "*", "range": 1, "flurry": false,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 0,
+      "text": "Attack *, Defense 10. Movement 2 + Lumbering.", "abilities": []
+    },
+    {
+      "name": "Ranged Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": "*", "range": 2, "flurry": false,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 0,
+      "text": "Attack *, Defense 10. Range 2.", "abilities": []
+    },
+    {
+      "name": "Sorcerer Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": "*", "range": 1, "flurry": false,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 0, "mana_bonus": 99,
+      "text": "Attack *, Defense 10. Unlimited mana.", "abilities": []
+    },
+    {
+      "name": "Zombie Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": "*", "range": 1, "flurry": false,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 0, "zombie_bonus": 2,
+      "text": "Attack *, Defense 10. +2 zombies/turn.", "abilities": []
+    },
+    {
+      "name": "Terrain Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": "*", "range": 1, "flurry": false,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": ["any"], "soul_bonus": 0,
+      "text": "Attack *, Defense 10. Can spawn any terrain in adjacent hexes.", "abilities": []
+    },
+    {
+      "name": "Unholy Necromancer",
+      "movement": 1, "flying": false, "lumbering": false,
+      "attack": "***", "range": 1, "flurry": false,
+      "defense": 10, "persistent": true, "ward": false, "blink": false, "spawn": true,
+      "spawns_terrain": [], "soul_bonus": 0,
+      "text": "Attack *** (up to 3 unsummon attacks), Defense 10.", "abilities": []
+    }
+  ]
+}

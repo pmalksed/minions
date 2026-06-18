@@ -1,0 +1,797 @@
+"""The Minions of Darkness rules engine.
+
+A GameEngine wraps a Game state object and exposes validated actions. The undo
+system works by snapshotting the state at the start of a turn and re-simulating
+the recorded action log (minus the undone action), dropping any action that has
+become illegal. This naturally yields a minimal cascade.
+"""
+from __future__ import annotations
+
+import copy
+import random
+from typing import Callable, Dict, List, Optional, Tuple
+
+from . import data as gamedata
+from . import hexgrid
+from . import stats
+from .state import (
+    Game, Board, Side, Unit, Spell, TechCard, NetherToken, DurationEffect,
+    GhostMarker, ActionRecord,
+    NORMAL, WATER, GRAVEYARD, FIRESTORM, WHIRLWIND, EARTHQUAKE, FLOOD,
+    NONBASIC_TERRAINS,
+)
+from . import boardgen
+
+Coord = Tuple[int, int]
+
+VP_TO_WIN = {1: 1, 2: 2, 3: 3, 4: 3, 5: 4, 6: 4, 7: 5, 8: 5, 9: 6, 10: 6}
+
+OPP = {1: 2, 2: 1}
+
+
+class RuleError(Exception):
+    pass
+
+
+# ============================================================
+# Setup
+# ============================================================
+
+def build_tech_line(rng: random.Random) -> List[TechCard]:
+    """26 tech cards: 23 units + 3 specials. Split into two halves, sort each,
+    interleave ABAB..."""
+    units = gamedata.tech_unit_names()  # 23, index order
+    specials = gamedata.SPECIAL_TECHS    # 3
+    all_names = list(range(1, 27))       # indices 1..26
+    # map index -> name
+    name_of = {}
+    for i, n in enumerate(units, start=1):
+        name_of[i] = n
+    for j, n in enumerate(specials, start=24):
+        name_of[j] = n
+    # split 26 into 13/13 at random, sort each, interleave
+    idxs = list(range(1, 27))
+    rng.shuffle(idxs)
+    group_a = sorted(idxs[:13])
+    group_b = sorted(idxs[13:])
+    order: List[int] = []
+    for a, b in zip(group_a, group_b):
+        order.append(a)
+        order.append(b)
+    # equal length 13/13
+    cards = []
+    for idx in order:
+        cards.append(TechCard(index=idx, name=name_of[idx], is_unit=(idx <= 23)))
+    return cards
+
+
+def build_deck(rng: random.Random) -> List[str]:
+    deck: List[str] = []
+    for name, sdef in gamedata.spell_defs().items():
+        copies = 2 if sdef.get("rare") else 10
+        deck.extend([name] * copies)
+    rng.shuffle(deck)
+    return deck
+
+
+def new_game(game_id: str, num_boards: int = 2, seed: Optional[int] = None) -> "GameEngine":
+    if seed is None:
+        seed = random.randrange(1 << 30)
+    rng = random.Random(seed)
+    boards = boardgen.make_boards(num_boards, seed)
+    sides = {1: Side(team=1), 2: Side(team=2)}
+    for s in (1, 2):
+        sides[s].deck = build_deck(random.Random(seed * 7 + s))
+    tech_line = build_tech_line(rng)
+    tokens = [NetherToken(name=n) for n in gamedata.token_defs().keys()]
+    rng.shuffle(tokens)
+    g = Game(
+        id=game_id, num_boards=num_boards, boards=boards, sides=sides,
+        tech_line=tech_line, tokens=tokens, vp_to_win=VP_TO_WIN[num_boards],
+        seed=seed,
+    )
+    eng = GameEngine(g)
+    eng._initial_setup()
+    return eng
+
+
+class GameEngine:
+    def __init__(self, game: Game):
+        self.g = game
+        self._snapshot: Optional[Game] = None
+
+    # ---------- ids ----------
+    def _new_unit_id(self) -> int:
+        i = self.g.next_unit_id
+        self.g.next_unit_id += 1
+        return i
+
+    def _new_spell_id(self) -> int:
+        i = self.g.next_spell_id
+        self.g.next_spell_id += 1
+        return i
+
+    # ---------- initial setup ----------
+    def _initial_setup(self):
+        g = self.g
+        for b in g.boards:
+            for s in (1, 2):
+                self._place_starting_force(b, s, necro_type="Necromancer")
+            # extra zombie in reinforcements at game start (each board, each side)
+            for s in (1, 2):
+                self._make_unit(b, s, "Zombie", coord=None)
+        # second player gets +6 souls per board
+        g.sides[2].souls += 6 * g.num_boards
+        g.log.append(f"New game: {g.num_boards} board(s), first to {g.vp_to_win} VP.")
+        self.begin_turn(initial=True)
+
+    def _place_starting_force(self, board: Board, side: int, necro_type: str):
+        start = board.start_hex[side]
+        necro = self._make_unit(board, side, necro_type, coord=start)
+        # 6 zombies around the necromancer on legal empty hexes
+        placed = 0
+        for nb in hexgrid.neighbors(start):
+            if placed >= 6:
+                break
+            if not hexgrid.in_diamond(nb, board.width, board.height):
+                continue
+            if board.occupant(nb) is not None:
+                continue
+            z = Unit(id=0, type="Zombie", owner=side, coord=nb)
+            if not stats.can_enter_terrain(z, board, nb):
+                continue
+            self._make_unit(board, side, "Zombie", coord=nb)
+            placed += 1
+        return necro
+
+    def _make_unit(self, board: Board, side: int, utype: str, coord: Optional[Coord]) -> Unit:
+        u = Unit(id=self._new_unit_id(), type=utype, owner=side, coord=coord)
+        board.units[u.id] = u
+        return u
+
+    # ============================================================
+    # Turn lifecycle
+    # ============================================================
+    def begin_turn(self, initial: bool = False):
+        g = self.g
+        side = g.sides[g.current_side]
+        # reset per-turn unit flags & damage for ALL units on ALL boards
+        for b in g.boards:
+            for u in list(b.units.values()):
+                u.damage = 0
+                u.move_used = 0
+                u.attack_used = 0
+                u.has_attacked = False
+                u.has_moved = False
+                u.spawned_off = False
+                u.fresh = False
+        # expire duration effects cast BY the side now starting its turn
+        for b in g.boards:
+            for u in b.units_on_board():
+                u.duration_effects = [e for e in u.duration_effects if e.caster != g.current_side]
+        # mana reset
+        side.mana = 0
+        if any(stats.udef(b.necromancer(g.current_side)).get("mana_bonus", 0) > 0
+               for b in g.boards if b.necromancer(g.current_side)):
+            side.unlimited_mana = True
+            side.mana = 99
+        else:
+            side.unlimited_mana = False
+        # zombie necromancer bonus
+        for b in g.boards:
+            nec = b.necromancer(g.current_side)
+            if nec and stats.udef(nec).get("zombie_bonus", 0):
+                for _ in range(stats.udef(nec)["zombie_bonus"]):
+                    self._make_unit(b, g.current_side, "Zombie", coord=None)
+        # draw spells: N+1 minus penalties
+        draw_n = g.num_boards + 1 - side.draw_penalty
+        side.draw_penalty = 0
+        side.drawn_pool = []
+        for _ in range(max(0, draw_n)):
+            self._draw_one(g.current_side)
+        # auto-penny tokens for this side
+        self._auto_penny(g.current_side)
+        # snapshot for undo
+        self._take_snapshot()
+        g.action_log = []
+        g.turn_deadline = None
+
+    def _draw_one(self, side_no: int, to_pool: bool = True) -> Optional[Spell]:
+        side = self.g.sides[side_no]
+        if not side.deck:
+            # reshuffle discard
+            if side.discard:
+                side.deck = list(side.discard)
+                side.discard = []
+                random.Random(self.g.seed * 13 + self.g.turn_number * 17 + side_no).shuffle(side.deck)
+            else:
+                # give a blank placeholder
+                sp = Spell(id=self._new_spell_id(), name="Blank")
+                if to_pool:
+                    side.drawn_pool.append(sp)
+                return sp
+        name = side.deck.pop()
+        sp = Spell(id=self._new_spell_id(), name=name)
+        if to_pool:
+            side.drawn_pool.append(sp)
+        return sp
+
+    def _auto_penny(self, side_no: int):
+        """At start of turn, penny all this side's relevant tokens minimally,
+        drawing from the bank earliest-first."""
+        g = self.g
+        side = g.sides[side_no]
+        opp = OPP[side_no]
+        for tok in g.tokens:
+            if not tok.on_board:
+                continue
+            # required to keep: if facing us, need strictly more than opp; else >= opp
+            need = tok.pennies[opp] + (1 if tok.facing == side_no else 0)
+            cur = tok.pennies[side_no]
+            if cur >= need:
+                continue
+            delta = need - cur
+            if side.souls >= delta:
+                side.souls -= delta
+                tok.pennies[side_no] = need
+
+    def _take_snapshot(self):
+        snap = copy.deepcopy(self.g)
+        snap.action_log = []
+        self._snapshot = snap
+
+    # ============================================================
+    # Action framework (validate -> apply -> log; re-sim for undo)
+    # ============================================================
+    def _record(self, kind: str, actor: Optional[int], board: Optional[int],
+                params: dict, result: dict):
+        rec = ActionRecord(seq=len(self.g.action_log), kind=kind, actor=actor,
+                           board=board, params=params, result=result)
+        self.g.action_log.append(rec)
+        return rec
+
+    def _dispatch(self, rec: ActionRecord, replay: bool):
+        fn = getattr(self, "_do_" + rec.kind)
+        fn(rec, replay)
+
+    def _resimulate(self, kept_log: List[ActionRecord]) -> int:
+        """Restore the turn-start snapshot and replay kept_log, dropping any
+        action that becomes illegal. Returns the number of dropped actions."""
+        assert self._snapshot is not None
+        restored = copy.deepcopy(self._snapshot)
+        restored.action_log = []
+        # keep meta that lives on the live object
+        restored.log = self.g.log
+        self.g = restored
+        dropped = 0
+        new_log: List[ActionRecord] = []
+        for rec in kept_log:
+            try:
+                self._dispatch(rec, replay=True)
+                rec.seq = len(new_log)
+                new_log.append(rec)
+            except RuleError:
+                dropped += 1
+        self.g.action_log = new_log
+        return dropped
+
+    def undo_actions(self, predicate: Callable[[ActionRecord], bool],
+                     confirm: bool = False) -> dict:
+        """Remove all actions matching predicate, re-simulate. If the cascade of
+        additionally-dropped actions would exceed 2 and confirm is False, abort
+        and report the count."""
+        target = [r for r in self.g.action_log if predicate(r)]
+        if not target:
+            return {"ok": False, "error": "nothing to undo"}
+        kept = [r for r in self.g.action_log if not predicate(r)]
+        # dry-run on a copy to count cascade
+        saved = copy.deepcopy(self.g)
+        dropped = self._resimulate([copy.deepcopy(r) for r in kept])
+        cascade = dropped
+        if cascade > 2 and not confirm:
+            # revert
+            self.g = saved
+            return {"ok": False, "needs_confirm": True, "cascade": cascade + len(target)}
+        return {"ok": True, "undone": len(target), "cascade": cascade}
+
+    def undo_unit(self, board_idx: int, unit_id: int, confirm: bool = False) -> dict:
+        return self.undo_actions(
+            lambda r: r.actor == unit_id and r.board == board_idx
+            and r.kind in ("move", "attack", "spawn", "blink_ability"),
+            confirm,
+        )
+
+    def undo_last(self, confirm: bool = False) -> dict:
+        if not self.g.action_log:
+            return {"ok": False, "error": "nothing to undo"}
+        last_seq = self.g.action_log[-1].seq
+        return self.undo_actions(lambda r: r.seq == last_seq, confirm)
+
+    # ============================================================
+    # Movement
+    # ============================================================
+    def _passable_step(self, board: Board, unit: Unit) -> Callable[[Coord], bool]:
+        def fn(c: Coord) -> bool:
+            if not hexgrid.in_diamond(c, board.width, board.height):
+                return False
+            if not stats.can_enter_terrain(unit, board, c):
+                return False
+            occ = board.occupant(c)
+            if occ is not None:
+                if stats.is_flying(unit):
+                    return True  # flying passes through anyone
+                return occ.owner == unit.owner  # pass through friendly only
+            return True
+        return fn
+
+    def _can_stop(self, board: Board, unit: Unit) -> Callable[[Coord], bool]:
+        def fn(c: Coord) -> bool:
+            if not hexgrid.in_diamond(c, board.width, board.height):
+                return False
+            if not stats.can_enter_terrain(unit, board, c):
+                return False
+            if board.occupant(c) is not None:
+                return False
+            if any(g.coord == c for g in board.ghosts):
+                return False
+            return True
+        return fn
+
+    def move_unit(self, board_idx: int, unit_id: int, dest: Coord) -> dict:
+        dest = tuple(dest)
+        rec = ActionRecord(seq=0, kind="move", actor=unit_id, board=board_idx,
+                           params={"dest": list(dest)}, result={})
+        self._do_move(rec, replay=False)
+        self.g.action_log.append(rec)
+        rec.seq = len(self.g.action_log) - 1
+        return {"ok": True}
+
+    def _do_move(self, rec: ActionRecord, replay: bool):
+        g = self.g
+        board = g.boards[rec.board]
+        unit = board.units.get(rec.actor)
+        dest = tuple(rec.params["dest"])
+        if unit is None or unit.coord is None:
+            raise RuleError("no such unit on board")
+        self._check_can_act(unit)
+        if unit.has_attacked:
+            raise RuleError("unit already attacked; cannot move")
+        if unit.spawned_off:
+            raise RuleError("unit already used to spawn")
+        remaining = stats.effective_movement(unit) - unit.move_used
+        if remaining <= 0:
+            raise RuleError("no movement left")
+        path = hexgrid.find_path(
+            unit.coord, dest, remaining,
+            self._passable_step(board, unit), self._can_stop(board, unit),
+        )
+        if path is None:
+            raise RuleError("no legal path")
+        steps = len(path) - 1
+        unit.move_used += steps
+        unit.has_moved = True
+        unit.coord = dest
+
+    def _check_can_act(self, unit: Unit):
+        if unit.owner != self.g.current_side:
+            raise RuleError("not your unit")
+        if unit.fresh:
+            raise RuleError("unit was spawned this turn")
+        if self._board_locked_for_current(unit):
+            raise RuleError("cannot act on this board this turn")
+
+    def _board_locked_for_current(self, unit: Unit) -> bool:
+        b = self.g.boards[self._board_index_of(unit)]
+        if b.first_mover_after_reset is not None and b.first_mover_after_reset != self.g.current_side:
+            return True
+        return False
+
+    def _board_index_of(self, unit: Unit) -> int:
+        for b in self.g.boards:
+            if unit.id in b.units:
+                return b.index
+        return -1
+
+    # ============================================================
+    # Attack
+    # ============================================================
+    def attack(self, board_idx: int, unit_id: int, target_id: int,
+               amount: Optional[int] = None) -> dict:
+        rec = ActionRecord(seq=0, kind="attack", actor=unit_id, board=board_idx,
+                           params={"target": target_id, "amount": amount}, result={})
+        self._do_attack(rec, replay=False)
+        self.g.action_log.append(rec)
+        rec.seq = len(self.g.action_log) - 1
+        return {"ok": True, "result": rec.result}
+
+    def _do_attack(self, rec: ActionRecord, replay: bool):
+        g = self.g
+        board = g.boards[rec.board]
+        unit = board.units.get(rec.actor)
+        target = board.units.get(rec.params["target"])
+        if unit is None or unit.coord is None:
+            raise RuleError("no attacker")
+        if target is None or target.coord is None:
+            raise RuleError("no target")
+        self._check_can_act(unit)
+        if not stats.can_attack(unit):
+            raise RuleError("unit cannot attack (frozen)")
+        if target.owner == unit.owner:
+            raise RuleError("cannot attack friendly")
+        rng = stats.effective_range(unit)
+        if hexgrid.distance(unit.coord, target.coord) > rng:
+            raise RuleError("target out of range")
+        # taunt: must attack taunting unit if adjacent
+        lumbering = stats.is_lumbering(unit)
+        flurry = stats.has_flurry(unit)
+        if lumbering and unit.has_moved:
+            raise RuleError("lumbering unit moved; cannot attack")
+        atype, aval = stats.attack_value(unit)
+
+        if atype == "skull":
+            if unit.has_attacked:
+                raise RuleError("already attacked")
+            self._apply_skull(board, unit, target, rec)
+            unit.has_attacked = True
+            unit.attack_used += 1
+            return
+        if atype == "unsummon":
+            # may unsummon up to aval times (e.g. *** = 3). Each call = 1 use.
+            if unit.attack_used >= aval:
+                raise RuleError("no unsummon attacks left")
+            self._apply_unsummon(board, unit, target, rec)
+            unit.attack_used += 1
+            if unit.attack_used >= aval:
+                unit.has_attacked = True
+            else:
+                unit.has_attacked = True  # still flags as attacked (can't move)
+            return
+        # numeric
+        total = aval
+        if not flurry:
+            if unit.has_attacked:
+                raise RuleError("already attacked")
+            dmg = total
+            self._deal_damage(board, unit, target, dmg, rec)
+            unit.has_attacked = True
+            unit.attack_used = total
+        else:
+            remaining = total - unit.attack_used
+            if remaining <= 0:
+                raise RuleError("no attack points left")
+            spend = rec.params.get("amount")
+            if spend is None:
+                # default: spend as many as needed to kill, capped by remaining
+                need = max(1, stats.effective_defense(target) - target.damage)
+                spend = min(remaining, need)
+            spend = max(1, min(spend, remaining))
+            self._deal_damage(board, unit, target, spend, rec)
+            unit.attack_used += spend
+            unit.has_attacked = True
+
+    def _deal_damage(self, board, attacker, target, dmg, rec):
+        target.damage += dmg
+        rec.result.setdefault("damaged", []).append({"unit": target.id, "amount": dmg})
+        if target.damage >= stats.effective_defense(target):
+            self._unit_dies(board, attacker.owner, target, rec)
+
+    def _apply_skull(self, board, attacker, target, rec):
+        if stats.is_necromancer(target):
+            return  # necromancers immune to skull
+        self._unit_dies(board, attacker.owner, target, rec, lethal=True)
+
+    def _apply_unsummon(self, board, attacker, target, rec):
+        # ward: spell-like? unsummon is an attack, not a spell; ignore ward here.
+        if stats.is_persistent(target):
+            # persistent: takes 1 damage instead of being returned
+            self._deal_damage(board, attacker, target, 1, rec)
+            return
+        self._return_to_reinforcements(board, target, rec)
+
+    def _unit_dies(self, board, killer_side, target, rec, lethal=False):
+        # soul_catcher duration effect: unsummon instead of die
+        if any(e.kind == "soul_catcher" for e in target.duration_effects):
+            self._return_to_reinforcements(board, target, rec)
+            return
+        if stats.is_necromancer(target):
+            # necromancer death -> board lost by target.owner
+            self._mark_board_end(board, reason="necromancer_killed", by=killer_side)
+            return
+        # rebate to owner of dead unit
+        rebate = stats.udef(target).get("rebate", 0)
+        self.g.sides[target.owner].souls += rebate
+        rec.result.setdefault("died", []).append({"unit": target.id, "type": target.type,
+                                                   "owner": target.owner, "coord": list(target.coord)})
+        del board.units[target.id]
+
+    def _return_to_reinforcements(self, board, unit, rec):
+        rec.result.setdefault("unsummoned", []).append({"unit": unit.id, "coord": list(unit.coord)})
+        unit.coord = None
+        unit.damage = 0
+        unit.duration_effects = []
+
+    def _mark_board_end(self, board: Board, reason: str, by: int):
+        if board.ended_reason is None:
+            board.ended_reason = reason
+            board.ended_by = by
+            self.g.log.append(f"Board '{board.name}' ended: {reason} by side {by}.")
+
+    # ============================================================
+    # Buying units
+    # ============================================================
+    def buy_unit(self, board_idx: int, utype: str) -> dict:
+        rec = ActionRecord(seq=0, kind="buy", actor=None, board=board_idx,
+                           params={"utype": utype}, result={})
+        self._do_buy(rec, replay=False)
+        self.g.action_log.append(rec)
+        rec.seq = len(self.g.action_log) - 1
+        return {"ok": True, "result": rec.result}
+
+    def _do_buy(self, rec: ActionRecord, replay: bool):
+        g = self.g
+        side_no = g.current_side
+        side = g.sides[side_no]
+        board = g.boards[rec.board]
+        utype = rec.params["utype"]
+        udef = gamedata.unit_defs().get(utype)
+        if udef is None or udef.get("is_necromancer"):
+            raise RuleError("cannot buy that unit")
+        if utype != "Zombie" and utype not in side.teched:
+            raise RuleError("unit not teched")
+        if side.banned_unit == utype:
+            raise RuleError("unit banned this turn (Treason)")
+        cost = udef["cost"]
+        free = side.free_unit_pending
+        pay = 0 if free else cost
+        if side.souls < pay:
+            raise RuleError("not enough souls")
+        side.souls -= pay
+        if free:
+            side.free_unit_pending = False
+            rec.result["was_free"] = True
+        u = self._make_unit(board, side_no, utype, coord=None)
+        rec.result["unit_id"] = u.id
+        rec.actor = u.id
+
+    # ============================================================
+    # Spawning
+    # ============================================================
+    def spawn_unit(self, board_idx: int, unit_id: int, dest: Coord) -> dict:
+        dest = tuple(dest)
+        rec = ActionRecord(seq=0, kind="spawn", actor=unit_id, board=board_idx,
+                           params={"dest": list(dest)}, result={})
+        self._do_spawn(rec, replay=False)
+        self.g.action_log.append(rec)
+        rec.seq = len(self.g.action_log) - 1
+        return {"ok": True}
+
+    def _do_spawn(self, rec: ActionRecord, replay: bool):
+        g = self.g
+        side_no = g.current_side
+        board = g.boards[rec.board]
+        dest = tuple(rec.params["dest"])
+        if g.first_turn and g.current_side == self._first_player():
+            raise RuleError("cannot spawn on the first turn")
+        # find the reinforcement unit
+        unit = board.units.get(rec.actor)
+        if unit is None or unit.coord is not None:
+            raise RuleError("unit not in reinforcements")
+        if unit.owner != side_no:
+            raise RuleError("not your unit")
+        # validate placement: empty, in-diamond, terrain-legal, adjacent to a spawn source
+        if not hexgrid.in_diamond(dest, board.width, board.height):
+            raise RuleError("off board")
+        if board.occupant(dest) is not None:
+            raise RuleError("hex occupied")
+        if any(gm.coord == dest for gm in board.ghosts):
+            raise RuleError("hex blocked by ghost")
+        if not stats.can_enter_terrain(unit, board, dest):
+            raise RuleError("terrain forbids unit")
+        if not self._adjacent_to_spawn_source(board, side_no, dest):
+            raise RuleError("not adjacent to a spawn source")
+        unit.coord = dest
+        unit.fresh = True
+        # mark the spawn source(s) as having been spawned off
+        for nb in hexgrid.neighbors(dest):
+            occ = board.occupant(nb)
+            if occ and occ.owner == side_no and stats.has_spawn(occ) and not occ.fresh:
+                occ.spawned_off = True
+                break
+
+    def _adjacent_to_spawn_source(self, board: Board, side_no: int, dest: Coord) -> bool:
+        for nb in hexgrid.neighbors(dest):
+            occ = board.occupant(nb)
+            if occ and occ.owner == side_no and stats.has_spawn(occ) and not occ.fresh:
+                return True
+        return False
+
+    def _first_player(self) -> int:
+        return 1
+
+    # ============================================================
+    # End of turn
+    # ============================================================
+    def end_board_turn(self, board_idx: int) -> dict:
+        self.g.ended_turn[board_idx] = True
+        if all(self.g.ended_turn.get(b.index, False) for b in self.g.boards
+               if b.ended_reason is None):
+            return self.end_turn()
+        return {"ok": True, "ended_all": False}
+
+    def end_turn(self) -> dict:
+        g = self.g
+        actor_side = g.current_side
+        # 1. clear damage handled at begin_turn; here remove unspent mana
+        g.sides[actor_side].mana = 0
+        # 2. distribute undrawn spells: each board with no spell gets a random one
+        self._distribute_end_of_turn_spells(actor_side)
+        # 3. income for the side that just moved
+        self._collect_income(actor_side)
+        # 4. resolve token relinquishes
+        self._resolve_tokens(actor_side)
+        # 5. resolve ended boards (necromancer kills / resignation / graveyard)
+        self._resolve_ended_boards()
+        # 6. check win
+        self._check_win()
+        if g.phase == "gameover":
+            return {"ok": True, "winner": g.winner}
+        # 7. clear ghosts, advance side
+        for b in g.boards:
+            b.ghosts = []
+        g.first_turn = False
+        g.current_side = OPP[actor_side]
+        g.turn_number += 1
+        g.ended_turn = {}
+        # check start-of-turn graveyard auto-win for new side
+        self._check_graveyard_wins()
+        self._check_win()
+        if g.phase == "gameover":
+            return {"ok": True, "winner": g.winner}
+        self.begin_turn()
+        return {"ok": True, "next_side": g.current_side}
+
+    def _distribute_end_of_turn_spells(self, side_no: int):
+        g = self.g
+        side = g.sides[side_no]
+        pool = list(side.drawn_pool)
+        rng = random.Random(g.seed * 31 + g.turn_number)
+        # boards that took no spell this turn get a random one
+        boards_without = [b for b in g.boards if b.ended_reason is None]
+        for b in boards_without:
+            # heuristic: if this board's hand didn't grow this turn... we simply
+            # ensure each board gets exactly one from the pool (1 per board rule).
+            pass
+        # Each board must get exactly 1: assign one random pool spell per board.
+        rng.shuffle(pool)
+        for b in g.boards:
+            if b.ended_reason is not None:
+                continue
+            if pool:
+                sp = pool.pop()
+                b.spell_hand[side_no].append(sp)
+        # leftovers go under the tech line
+        for sp in pool:
+            self._place_spell_under_tech(side_no, sp)
+        side.drawn_pool = []
+
+    def _place_spell_under_tech(self, side_no: int, spell: Spell):
+        """Place a spell under the earliest tech card lacking one from this side."""
+        for tc in self.g.tech_line:
+            if tc.teched_by == OPP[side_no]:
+                continue
+            if tc.spells_under[side_no] == 0 and tc.teched_by is None:
+                tc.spells_under[side_no] = 1
+                self.g.sides[side_no].discard.append(spell.name)
+                return
+        # all slots filled; just discard
+        self.g.sides[side_no].discard.append(spell.name)
+
+    def _collect_income(self, side_no: int):
+        g = self.g
+        total = 0
+        for b in g.boards:
+            if b.ended_reason is not None:
+                continue
+            total += 2
+            for u in b.units_on_board(side_no):
+                if b.terrain_at(u.coord) == GRAVEYARD:
+                    total += 1
+            nec = b.necromancer(side_no)
+            if nec and stats.udef(nec).get("soul_bonus", 0):
+                total += stats.udef(nec)["soul_bonus"]
+        g.sides[side_no].souls += total
+        g.log.append(f"Side {side_no} collected {total} souls.")
+
+    def _resolve_tokens(self, side_no: int):
+        g = self.g
+        opp = OPP[side_no]
+        for tok in g.tokens:
+            if not tok.on_board:
+                continue
+            facing = tok.facing
+            need = tok.pennies[opp] + (1 if facing == side_no else 0)
+            if tok.pennies[side_no] < need:
+                # relinquish: side_no takes all pennies, opp gets the token
+                tok.owner = opp
+                pot = tok.pennies[1] + tok.pennies[2]
+                g.sides[side_no].souls += pot
+                tok.on_board = False
+                tok.pennies = {1: 0, 2: 0}
+                tok.facing = None
+                g.log.append(f"Side {side_no} relinquished {tok.name}; side {opp} gains it.")
+            else:
+                if facing != side_no and tok.pennies[side_no] > tok.pennies[opp]:
+                    tok.facing = side_no  # turn toward us
+
+    def _resolve_ended_boards(self):
+        g = self.g
+        for b in g.boards:
+            if b.ended_reason is None:
+                continue
+            reason = b.ended_reason
+            by = b.ended_by
+            if reason in ("necromancer_killed", "graveyard"):
+                g.vp[by] = g.vp.get(by, 0) + 1
+                next_first = OPP[by]  # the loser takes next turn... see below
+            elif reason == "resign":
+                # opponent of resigner gets VP
+                winner = OPP[by]
+                g.vp[winner] = g.vp.get(winner, 0) + 1
+            self._reset_board(b, reason, by)
+
+    def _reset_board(self, board: Board, reason: str, by: int):
+        g = self.g
+        # remove all units (no rebate)
+        board.units = {}
+        board.ghosts = []
+        board.modifiers = {}
+        board.ended_reason = None
+        board.ended_by = None
+        # determine who moves first on the reset board
+        if reason == "resign":
+            # resigning side takes the first move; opponent can't move next turn
+            board.first_mover_after_reset = by
+        elif reason in ("necromancer_killed", "graveyard"):
+            # losing side takes the next turn on the new board
+            loser = by if reason == "resign" else None
+            # for necro kill: the killed side (board owner who lost) is OPP[by]
+            board.first_mover_after_reset = None
+        # place placeholder basic necromancers; the active picker chooses later
+        for s in (1, 2):
+            self._place_starting_force(board, s, necro_type="Necromancer")
+        # offer necromancer choices to the side whose turn is next
+        self._offer_necro_choices(board)
+
+    def _offer_necro_choices(self, board: Board):
+        rng = random.Random(self.g.seed * 101 + board.index * 7 + self.g.turn_number)
+        names = gamedata.nonbasic_necromancer_names()
+        for s in (1, 2):
+            board.necro_choices[s] = rng.sample(names, 3)
+
+    def _check_graveyard_wins(self):
+        g = self.g
+        side_no = g.current_side
+        for b in g.boards:
+            if b.ended_reason is not None:
+                continue
+            gy = sum(1 for u in b.units_on_board(side_no)
+                     if b.terrain_at(u.coord) == GRAVEYARD)
+            if gy >= 8:
+                self._mark_board_end(b, reason="graveyard", by=side_no)
+        # immediately resolve these board ends
+        if any(b.ended_reason for b in g.boards):
+            self._resolve_ended_boards()
+
+    def _check_win(self):
+        g = self.g
+        for s in (1, 2):
+            if g.vp.get(s, 0) >= g.vp_to_win:
+                g.phase = "gameover"
+                g.winner = s
+                g.log.append(f"Side {s} wins the game!")
+                return
+
+    def resign_board(self, board_idx: int) -> dict:
+        b = self.g.boards[board_idx]
+        self._mark_board_end(b, reason="resign", by=self.g.current_side)
+        return {"ok": True}
