@@ -96,3 +96,22 @@ def test_persistence_roundtrip_midgame():
     # can continue playing after reload
     eng2.end_turn()
     assert eng2.g.current_side == 1
+
+
+def test_unit_spawns_terrain():
+    from tests.helpers import tiny_game, add_unit, snapshot
+    eng = tiny_game(num_boards=1)
+    g = add_unit(eng, 0, "Goblin", 1, (2, 2))  # spawns Earthquake
+    snapshot(eng)
+    eng.spawn_terrain(0, g.id, "earthquake", [2, 3])
+    assert eng.g.boards[0].modifiers["earthquake"] == (2, 3)
+
+
+def test_unit_cannot_spawn_unauthorized_terrain():
+    from tests.helpers import tiny_game, add_unit, snapshot
+    import pytest as _pt
+    eng = tiny_game(num_boards=1)
+    g = add_unit(eng, 0, "Goblin", 1, (2, 2))  # only Earthquake
+    snapshot(eng)
+    with _pt.raises(Exception):
+        eng.spawn_terrain(0, g.id, "firestorm", [2, 3])

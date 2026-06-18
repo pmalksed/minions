@@ -41,6 +41,7 @@ export default function App() {
   const [hoverHex, setHoverHex] = useState<{ t: string; x: number; y: number } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [casting, setCasting] = useState<CastingState | null>(null)
+  const [terrainPlace, setTerrainPlace] = useState<{ board: number; unit: number; terrain: string } | null>(null)
   const [now, setNow] = useState(Date.now() / 1000)
 
   useEffect(() => { fetchDefs().then(setDefs) }, [])
@@ -129,6 +130,19 @@ export default function App() {
   const mySide = game.sides[String(team)]
   const timeLeft = game.turn_deadline ? Math.max(0, Math.round(game.turn_deadline - now)) : null
 
+  // selected board unit that can spawn terrain
+  const selUnitForTerrain = (() => {
+    if (!sel || sel.kind !== 'unit') return null
+    const b = game.boards.find((x) => x.index === sel.board)
+    const u = b?.units.find((x) => x.id === sel.unitId)
+    if (!u || u.owner !== team) return null
+    const d = defs.units[u.type]
+    if (!d || !d.spawns_terrain || d.spawns_terrain.length === 0) return null
+    return { board: sel.board, unit: u.id, def: d }
+  })()
+  const terrainOptions = (st: string[]) =>
+    st.includes('any') ? ['firestorm', 'whirlwind', 'earthquake', 'flood'] : st.map((s) => s.toLowerCase())
+
   const onBoardClickSpellTarget = (boardIdx: number) => {
     if (drawnSel != null) {
       doAction({ type: 'claim_spell', board: boardIdx, spell_id: drawnSel })
@@ -190,8 +204,16 @@ export default function App() {
             <BoardView
               board={b} game={game} defs={defs} myTeam={team} isMyTurn={isMyTurn}
               selection={sel} flurryOne={flurryOne}
-              castStepKind={casting && casting.board === b.index ? casting.steps[casting.stepIndex].kind : null}
-              onCastPick={castPick}
+              castStepKind={casting && casting.board === b.index ? casting.steps[casting.stepIndex].kind
+                : (terrainPlace && terrainPlace.board === b.index ? 'dest' : null)}
+              onCastPick={(pick) => {
+                if (terrainPlace && pick.kind === 'hex') {
+                  doAction({ type: 'spawn_terrain', board: terrainPlace.board, unit: terrainPlace.unit, terrain: terrainPlace.terrain, dest: pick.value })
+                  setTerrainPlace(null)
+                } else {
+                  castPick(pick)
+                }
+              }}
               onSelect={setSel} onAction={doAction}
               onHoverUnit={(u, def, x, y) => setHoverUnit(u ? { u, def, x, y } : null)}
               onHoverHex={(t, x, y) => setHoverHex(t ? { t, x, y } : null)}
@@ -243,6 +265,23 @@ export default function App() {
             </span>
           )}
           <button className="cast-cancel" onClick={() => setCasting(null)}>cancel</button>
+        </div>
+      )}
+      {selUnitForTerrain && !terrainPlace && !casting && (
+        <div className="cast-banner">
+          <span className="cast-name">Spawn terrain (end of turn):</span>
+          <span className="cast-choices">
+            {terrainOptions(selUnitForTerrain.def.spawns_terrain).map((t) => (
+              <button key={t} onClick={() => setTerrainPlace({ board: selUnitForTerrain.board, unit: selUnitForTerrain.unit, terrain: t })}>{t}</button>
+            ))}
+          </span>
+        </div>
+      )}
+      {terrainPlace && (
+        <div className="cast-banner">
+          <span className="cast-name">Placing {terrainPlace.terrain}:</span>
+          <span className="cast-prompt">click an empty normal hex adjacent to the unit</span>
+          <button className="cast-cancel" onClick={() => setTerrainPlace(null)}>cancel</button>
         </div>
       )}
       {toast && <div className="toast">{toast}</div>}
