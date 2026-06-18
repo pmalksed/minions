@@ -61,3 +61,16 @@ def test_attack_types_present():
 
 def test_flurry_unit_exists():
     assert any(u.get("flurry") for u in gamedata.unit_defs().values())
+
+
+def test_tech_line_structure():
+    import random
+    from app.engine.game import build_tech_line
+    for seed in range(6):
+        tl = build_tech_line(random.Random(seed))
+        assert len(tl) == 26
+        # first 23 are units, exactly the 23 unit indices once each
+        assert all(t.is_unit for t in tl[:23])
+        assert sorted(t.index for t in tl[:23]) == list(range(1, 24))
+        # the 3 specials are appended at the end in index order
+        assert [t.name for t in tl[23:]] == ["Copycat", "Thaumaturgy", "Metamagic"]

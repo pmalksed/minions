@@ -39,31 +39,27 @@ class RuleError(Exception):
 # ============================================================
 
 def build_tech_line(rng: random.Random) -> List[TechCard]:
-    """26 tech cards: 23 units + 3 specials. Split into two halves, sort each,
-    interleave ABAB..."""
-    units = gamedata.tech_unit_names()  # 23, index order
-    specials = gamedata.SPECIAL_TECHS    # 3
-    all_names = list(range(1, 27))       # indices 1..26
-    # map index -> name
-    name_of = {}
-    for i, n in enumerate(units, start=1):
-        name_of[i] = n
-    for j, n in enumerate(specials, start=24):
-        name_of[j] = n
-    # split 26 into 13/13 at random, sort each, interleave
-    idxs = list(range(1, 27))
-    rng.shuffle(idxs)
-    group_a = sorted(idxs[:13])
-    group_b = sorted(idxs[13:])
+    """26 tech cards. Per the spec the first 23 positions are the units (split
+    into a group of 12 and a group of 11 at random, each sorted by index, then
+    re-interleaved ABAB... to keep games fresh), and the 3 special abilities
+    (Copycat, Thaumaturgy, Metamagic) are appended at the end."""
+    units = gamedata.tech_unit_names()      # 23 unit names in index order (1..23)
+    name_of = {i: n for i, n in enumerate(units, start=1)}
+    for j, n in enumerate(gamedata.SPECIAL_TECHS, start=24):
+        name_of[j] = n                       # 24 Copycat, 25 Thaumaturgy, 26 Metamagic
+
+    unit_idxs = list(range(1, 24))           # 1..23
+    rng.shuffle(unit_idxs)
+    group_a = sorted(unit_idxs[:12])
+    group_b = sorted(unit_idxs[12:])         # 11
     order: List[int] = []
-    for a, b in zip(group_a, group_b):
-        order.append(a)
-        order.append(b)
-    # equal length 13/13
-    cards = []
-    for idx in order:
-        cards.append(TechCard(index=idx, name=name_of[idx], is_unit=(idx <= 23)))
-    return cards
+    for i in range(12):
+        order.append(group_a[i])
+        if i < len(group_b):
+            order.append(group_b[i])
+    order += [24, 25, 26]                    # specials at the end, in index order
+
+    return [TechCard(index=idx, name=name_of[idx], is_unit=(idx <= 23)) for idx in order]
 
 
 def build_deck(rng: random.Random) -> List[str]:
