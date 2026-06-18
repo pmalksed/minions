@@ -69,3 +69,26 @@ def test_undo_discard_for_mana():
     assert res["ok"]
     assert eng.g.sides[1].mana == 0
     assert any(s.id == sp.id for s in eng.g.boards[0].spell_hand[1])
+
+
+def test_undo_spell_kill_cascades_dependent_move():
+    # Cast a spell that kills an enemy, then move a unit onto the vacated hex.
+    # Undoing the cast must restore the enemy AND drop the now-illegal move.
+    from tests.helpers import tiny_game, add_unit, snapshot, give_spell
+    eng = tiny_game(width=6, height=3)
+    enemy = add_unit(eng, 0, "Skeleton", 2, (2, 1))  # def 2
+    enemy.damage = 0
+    mover = add_unit(eng, 0, "Skeleton", 1, (3, 1))  # adjacent to (2,1)
+    sid = give_spell(eng, 0, 1, "Dismember")  # 3 dmg -> kills def-2 skeleton... needs damaged
+    enemy.damage = 1  # Dismember requires a damaged target
+    snapshot(eng)
+    eng.perform(1, {"type": "cast_spell", "board": 0, "spell_id": sid, "target": enemy.id})
+    assert enemy.id not in eng.g.boards[0].units  # killed
+    eng.move_unit(0, mover.id, (2, 1))  # onto the vacated hex
+    assert eng.g.boards[0].units[mover.id].coord == (2, 1)
+    # undo the cast
+    res = eng.undo_actions(lambda r: r.kind == "cast_spell")
+    assert res["ok"]
+    assert res["cascade"] == 1  # the dependent move was dropped
+    assert enemy.id in eng.g.boards[0].units  # enemy restored
+    assert eng.g.boards[0].units[mover.id].coord == (3, 1)  # mover back home
