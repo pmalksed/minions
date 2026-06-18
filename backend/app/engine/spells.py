@@ -490,6 +490,10 @@ def farspawn(eng, board, side_no, rec, target):
 @spell("Blink")
 def blink_spell(eng, board, side_no, rec, target):
     _need_target(target); _friendly(target, side_no)
+    if stats.is_persistent(target):
+        # Persistent can't leave the board -> takes 1 damage instead (no ghost).
+        eng.damage_unit(board, target, 1, side_no, rec)
+        return
     if target.coord is not None:
         board.ghosts.append(GhostMarker(coord=target.coord, unit_type=target.type, owner=target.owner))
     eng._return_to_reinforcements(board, target, rec)

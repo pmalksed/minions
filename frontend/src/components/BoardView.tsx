@@ -126,7 +126,9 @@ export default function BoardView(props: Props) {
   function doubleClickUnit(u: UnitState) {
     // Blink keyword: return the unit to reinforcements at any time.
     if (!isMyTurn || u.owner !== myTeam) return
-    if (defs.units[u.type]?.blink) {
+    const d = defs.units[u.type]
+    // Persistent units can never return to reinforcements, so Blink is inert for them.
+    if (d?.blink && !d?.persistent) {
       props.onAction({ type: 'blink_ability', board: board.index, unit: u.id })
     }
   }

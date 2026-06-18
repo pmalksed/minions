@@ -796,6 +796,11 @@ class GameEngine:
             board.ghosts.append(GhostMarker(coord=origin, unit_type=unit.type, owner=unit.owner))
 
     def _return_to_reinforcements(self, board, unit, rec):
+        # Persistent units can never be sent to reinforcements; per spec they
+        # take 1 damage instead. (Most callers pre-check, but guard centrally.)
+        if stats.is_persistent(unit):
+            self.damage_unit(board, unit, 1, self.g.current_side, rec)
+            return
         rec.result.setdefault("unsummoned", []).append({"unit": unit.id, "coord": list(unit.coord)})
         unit.coord = None
         unit.damage = 0
@@ -1234,6 +1239,9 @@ class GameEngine:
             raise RuleError("not your unit")
         if not stats.has_blink(unit):
             raise RuleError("unit has no Blink")
+        if stats.is_persistent(unit):
+            # Persistent units can never be returned to reinforcements (spec).
+            raise RuleError("Persistent units cannot Blink to reinforcements")
         unit.coord = None
         unit.damage = 0
         unit.move_used = 0

@@ -369,3 +369,31 @@ def test_repeat_returns_played_spell():
     snapshot(eng)
     cast(eng, 0, 1, sid, spell_name="Fester")
     assert any(s.name == "Fester" for s in eng.g.boards[0].spell_hand[1])
+
+
+def test_persistent_cannot_blink_keyword():
+    eng = tiny_game()
+    s = add_unit(eng, 0, "Sorcerer", 1, (1, 1))  # persistent + blink
+    snapshot(eng)
+    with pytest.raises(Exception):
+        eng.blink_ability(0, s.id)  # persistent can't blink to reinforcements
+    assert s.coord == (1, 1)
+
+
+def test_blink_spell_on_persistent_deals_damage():
+    eng = tiny_game()
+    f = add_unit(eng, 0, "Warg", 1, (1, 1))  # persistent, def 5
+    sid = give_spell(eng, 0, 1, "Blink")
+    snapshot(eng)
+    cast(eng, 0, 1, sid, target=f.id)
+    assert f.coord == (1, 1)  # not returned
+    assert f.damage == 1      # took 1 damage instead
+    assert not any(g.coord == (1, 1) for g in eng.g.boards[0].ghosts)
+
+
+def test_blink_keyword_nonpersistent_works():
+    eng = tiny_game()
+    h = add_unit(eng, 0, "Horror", 1, (1, 1))  # blink, NOT persistent
+    snapshot(eng)
+    eng.blink_ability(0, h.id)
+    assert h.coord is None  # returned to reinforcements
