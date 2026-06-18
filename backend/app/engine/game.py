@@ -674,6 +674,13 @@ class GameEngine:
         self._return_to_reinforcements(board, target, rec)
 
     def _unit_dies(self, board, killer_side, target, rec, lethal=False):
+        # Undying: the first time it would die, resummon at full health and clear
+        # its duration spells (so it only triggers once).
+        if any(e.kind == "undying" for e in target.duration_effects):
+            target.damage = 0
+            target.duration_effects = []
+            rec.result.setdefault("undying", []).append(target.id)
+            return
         # soul_catcher duration effect: unsummon instead of die
         if any(e.kind == "soul_catcher" for e in target.duration_effects):
             self._return_to_reinforcements(board, target, rec)
