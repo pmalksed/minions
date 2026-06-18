@@ -167,3 +167,21 @@ def test_necromancer_death_ends_board():
     n.damage = 6
     eng.attack(0, a.id, n.id)
     assert eng.g.boards[0].ended_reason == "necromancer_killed"
+
+
+def test_unholy_necromancer_triple_unsummon():
+    eng = tiny_game(width=6, height=3)
+    nec = add_unit(eng, 0, "Unholy Necromancer", 1, (0, 1))  # attack *** range 1
+    e1 = add_unit(eng, 0, "Skeleton", 2, (1, 1))
+    e2 = add_unit(eng, 0, "Skeleton", 2, (0, 0))
+    e3 = add_unit(eng, 0, "Skeleton", 2, (0, 2))
+    snapshot(eng)
+    eng.attack(0, nec.id, e1.id)
+    eng.attack(0, nec.id, e2.id)
+    eng.attack(0, nec.id, e3.id)
+    assert e1.coord is None and e2.coord is None and e3.coord is None
+    # a 4th unsummon should fail (only 3 attacks)
+    e4 = add_unit(eng, 0, "Skeleton", 2, (1, 0))
+    import pytest as _pt
+    with _pt.raises(Exception):
+        eng.attack(0, nec.id, e4.id)
