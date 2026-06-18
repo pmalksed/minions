@@ -137,3 +137,25 @@ def test_undo_large_cascade_needs_confirm():
     assert eng.g.boards[0].units[b.id].coord == (1, 0)
     assert eng.g.boards[0].units[c.id].coord == (2, 0)
     assert eng.g.boards[0].units[d.id].coord == (3, 0)
+
+
+def test_undo_early_buy_keeps_later_spawn():
+    # Buying X, then buying Y and spawning Y. Undoing buy-X must NOT drop the
+    # independent spawn of Y (IDs must stay stable across re-simulation).
+    eng = tiny_game()
+    eng.g.sides[1].teched = ["Skeleton"]
+    eng.g.sides[1].souls = 20
+    src = add_unit(eng, 0, "Skeleton", 1, (1, 1))  # spawn source
+    eng.g.first_turn = False
+    snapshot(eng)
+    rx = eng.buy_unit(0, "Skeleton")   # X
+    ry = eng.buy_unit(0, "Skeleton")   # Y
+    yid = ry["result"]["unit_id"]
+    eng.spawn_unit(0, yid, (2, 1))     # spawn Y
+    assert eng.g.boards[0].units[yid].coord == (2, 1)
+    # undo the FIRST buy (X)
+    res = eng.undo_actions(lambda r: r.kind == "buy" and r.result.get("unit_id") == rx["result"]["unit_id"])
+    assert res["ok"]
+    assert res["cascade"] == 0  # spawn of Y must survive
+    assert yid in eng.g.boards[0].units
+    assert eng.g.boards[0].units[yid].coord == (2, 1)

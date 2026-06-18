@@ -100,16 +100,36 @@ class GameEngine:
     def __init__(self, game: Game):
         self.g = game
         self._snapshot: Optional[Game] = None
+        # During replay these hold the recorded created-id queues for the action
+        # currently being dispatched, so IDs stay stable across re-simulation
+        # even when an earlier id-allocating action was removed.
+        self._cur_rec: Optional[ActionRecord] = None
+        self._cur_replay: bool = False
+        self._unit_id_q: Optional[List[int]] = None
+        self._spell_id_q: Optional[List[int]] = None
 
     # ---------- ids ----------
     def _new_unit_id(self) -> int:
+        # reuse a recorded id during replay so references stay valid
+        if self._cur_replay and self._unit_id_q:
+            uid = self._unit_id_q.pop(0)
+            self.g.next_unit_id = max(self.g.next_unit_id, uid + 1)
+            return uid
         i = self.g.next_unit_id
         self.g.next_unit_id += 1
+        if self._cur_rec is not None and not self._cur_replay:
+            self._cur_rec.result.setdefault("created_unit_ids", []).append(i)
         return i
 
     def _new_spell_id(self) -> int:
+        if self._cur_replay and self._spell_id_q:
+            sid = self._spell_id_q.pop(0)
+            self.g.next_spell_id = max(self.g.next_spell_id, sid + 1)
+            return sid
         i = self.g.next_spell_id
         self.g.next_spell_id += 1
+        if self._cur_rec is not None and not self._cur_replay:
+            self._cur_rec.result.setdefault("created_spell_ids", []).append(i)
         return i
 
     # ---------- initial setup ----------
@@ -304,7 +324,17 @@ class GameEngine:
 
     def _dispatch(self, rec: ActionRecord, replay: bool):
         fn = getattr(self, "_do_" + rec.kind)
-        fn(rec, replay)
+        self._cur_rec = rec
+        self._cur_replay = replay
+        self._unit_id_q = list(rec.result.get("created_unit_ids", [])) if replay else None
+        self._spell_id_q = list(rec.result.get("created_spell_ids", [])) if replay else None
+        try:
+            fn(rec, replay)
+        finally:
+            self._cur_rec = None
+            self._cur_replay = False
+            self._unit_id_q = None
+            self._spell_id_q = None
 
     def _resimulate(self, kept_log: List[ActionRecord]) -> int:
         """Restore the turn-start snapshot and replay kept_log, dropping any
@@ -393,7 +423,7 @@ class GameEngine:
         dest = tuple(dest)
         rec = ActionRecord(seq=0, kind="move", actor=unit_id, board=board_idx,
                            params={"dest": list(dest)}, result={})
-        self._do_move(rec, replay=False)
+        self._dispatch(rec, replay=False)
         self.g.action_log.append(rec)
         rec.seq = len(self.g.action_log) - 1
         return {"ok": True}
@@ -459,7 +489,7 @@ class GameEngine:
                amount: Optional[int] = None) -> dict:
         rec = ActionRecord(seq=0, kind="attack", actor=unit_id, board=board_idx,
                            params={"target": target_id, "amount": amount}, result={})
-        self._do_attack(rec, replay=False)
+        self._dispatch(rec, replay=False)
         self.g.action_log.append(rec)
         rec.seq = len(self.g.action_log) - 1
         return {"ok": True, "result": rec.result}
@@ -652,7 +682,7 @@ class GameEngine:
     def buy_unit(self, board_idx: int, utype: str) -> dict:
         rec = ActionRecord(seq=0, kind="buy", actor=None, board=board_idx,
                            params={"utype": utype}, result={})
-        self._do_buy(rec, replay=False)
+        self._dispatch(rec, replay=False)
         self.g.action_log.append(rec)
         rec.seq = len(self.g.action_log) - 1
         return {"ok": True, "result": rec.result}
@@ -690,7 +720,7 @@ class GameEngine:
         dest = tuple(dest)
         rec = ActionRecord(seq=0, kind="spawn", actor=unit_id, board=board_idx,
                            params={"dest": list(dest)}, result={})
-        self._do_spawn(rec, replay=False)
+        self._dispatch(rec, replay=False)
         self.g.action_log.append(rec)
         rec.seq = len(self.g.action_log) - 1
         return {"ok": True}
@@ -962,7 +992,7 @@ class GameEngine:
         Logged so it is undoable."""
         rec = ActionRecord(seq=0, kind="relinquish", actor=None, board=None,
                            params={"token": token_index}, result={})
-        self._do_relinquish(rec, replay=False)
+        self._dispatch(rec, replay=False)
         self.g.action_log.append(rec)
         rec.seq = len(self.g.action_log) - 1
         return {"ok": True}
@@ -1059,7 +1089,7 @@ class GameEngine:
         """The Blink keyword: return the unit to reinforcements at any time."""
         rec = ActionRecord(seq=0, kind="blink_ability", actor=unit_id, board=board_idx,
                            params={}, result={})
-        self._do_blink_ability(rec, replay=False)
+        self._dispatch(rec, replay=False)
         self.g.action_log.append(rec)
         rec.seq = len(self.g.action_log) - 1
         return {"ok": True}
@@ -1084,7 +1114,7 @@ class GameEngine:
         dest = tuple(dest)
         rec = ActionRecord(seq=0, kind="spawn_terrain", actor=unit_id, board=board_idx,
                            params={"terrain": terrain, "dest": list(dest)}, result={})
-        self._do_spawn_terrain(rec, replay=False)
+        self._dispatch(rec, replay=False)
         self.g.action_log.append(rec)
         rec.seq = len(self.g.action_log) - 1
         return {"ok": True}
