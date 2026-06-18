@@ -103,6 +103,7 @@ class Board:
     height: int = 10
     terrain: Dict[Coord, str] = field(default_factory=dict)
     modifiers: Dict[str, Coord] = field(default_factory=dict)  # terrain-type -> coord
+    base_modifiers: Dict[str, Coord] = field(default_factory=dict)  # restored on board reset
     units: Dict[int, Unit] = field(default_factory=dict)       # id -> Unit (on board OR reinforcement)
     start_hex: Dict[int, Coord] = field(default_factory=dict)  # side -> coord
     spell_hand: Dict[int, List[Spell]] = field(default_factory=lambda: {1: [], 2: []})

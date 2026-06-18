@@ -982,7 +982,7 @@ class GameEngine:
         # remove all units (no rebate)
         board.units = {}
         board.ghosts = []
-        board.modifiers = {}
+        board.modifiers = dict(getattr(board, "base_modifiers", {}))
         board.ended_reason = None
         board.ended_by = None
         # On resignation the resigning side takes the first move; the opponent may

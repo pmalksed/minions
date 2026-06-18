@@ -50,8 +50,31 @@ def make_board(index: int, name: str, seed: int = 0) -> Board:
     if data:
         return _board_from_data(index, name, data)
     terrain = _themed_terrain(name)
+    # Pre-placed nonbasic terrain features on the special boards (spec: these
+    # boards "have a few hexes that are special terrain types"). Only place on
+    # hexes that ended up Normal and unprotected.
+    protected = _protected()
+    modifiers = {}
+    for mod, coord in _themed_modifiers(name):
+        c = tuple(coord)
+        if c not in protected and terrain.get(c) == NORMAL and c not in modifiers.values():
+            modifiers[mod] = c
     return Board(index=index, name=name, width=W, height=H, terrain=terrain,
-                 start_hex=dict(START))
+                 start_hex=dict(START), modifiers=dict(modifiers),
+                 base_modifiers=dict(modifiers))
+
+
+def _themed_modifiers(name: str):
+    """Returns a list of (terrain_type, coord) features for the special boards."""
+    if name == "Chaos Diamond":
+        return [("firestorm", (2, 4)), ("earthquake", (7, 5)), ("whirlwind", (5, 6))]
+    if name == "Apocalypse":
+        return [("firestorm", (3, 6)), ("whirlwind", (6, 3))]
+    if name == "Treacherous Pathways":
+        return [("earthquake", (5, 4)), ("whirlwind", (4, 6))]
+    if name == "Sorcerer's Lair":
+        return [("whirlwind", (6, 6))]
+    return []
 
 
 def _board_from_data(index: int, name: str, data: dict) -> Board:
