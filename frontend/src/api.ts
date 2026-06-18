@@ -39,6 +39,10 @@ export async function sendAction(
   if (!r.ok) {
     return { ok: false, error: data.error || 'error', state: data.state, result: data.result }
   }
+  // Expected rule rejections come back as HTTP 200 with ok:false + error.
+  if (data.ok === false) {
+    return { ok: false, error: data.error, state: data.state, result: data.result }
+  }
   // result may itself signal needs_confirm (undo)
   return { ok: true, state: data.state, result: data.result }
 }

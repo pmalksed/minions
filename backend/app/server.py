@@ -83,9 +83,12 @@ def action(game_id: str, req: ActionReq):
     try:
         result = eng.perform(req.team, req.action)
     except RuleError as e:
-        return JSONResponse(status_code=400, content={"ok": False, "error": str(e),
-                                                      "state": eng.g.to_dict(include_hidden_for=req.team)})
+        # Expected game-rule rejection (e.g. illegal move). Return 200 with an
+        # error payload so a normal misclick doesn't show up as a console error.
+        return {"ok": False, "error": str(e),
+                "state": eng.g.to_dict(include_hidden_for=req.team)}
     except KeyError as e:
+        # Genuinely malformed request -> 400.
         return JSONResponse(status_code=400, content={"ok": False, "error": f"bad params: {e}"})
     store.save(eng)
     out = {"result": result, "state": eng.g.to_dict(include_hidden_for=req.team)}
