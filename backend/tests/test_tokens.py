@@ -156,3 +156,21 @@ def test_spellcraft_draws():
     before = len(eng.g.sides[1].drawn_pool)
     use(eng, idx)
     assert len(eng.g.sides[1].drawn_pool) == before + 2
+
+
+def test_penny_survives_undo_of_other_action():
+    eng = tiny_game()
+    from app.engine.state import NetherToken
+    tok = NetherToken(name="Limbo", on_board=True, facing=1, pennies={1: 0, 2: 0})
+    eng.g.tokens.append(tok)
+    eng.g.sides[1].souls = 20
+    f = add_unit(eng, 0, "Skeleton", 1, (0, 0))
+    snapshot(eng)
+    eng.set_penny(len(eng.g.tokens) - 1, 3)
+    assert eng.g.tokens[-1].pennies[1] == 3
+    assert eng.g.sides[1].souls == 17
+    eng.move_unit(0, f.id, (1, 0))
+    res = eng.undo_unit(0, f.id)
+    assert res["ok"]
+    assert eng.g.tokens[-1].pennies[1] == 3  # penny preserved through re-sim
+    assert eng.g.sides[1].souls == 17

@@ -943,23 +943,23 @@ class GameEngine:
     # Netherworld token pennying (not undoable: baked into snapshot)
     # ============================================================
     def set_penny(self, token_index: int, value: int) -> dict:
+        """Pennying is not undoable: it is applied identically to the live state
+        and to the turn-start snapshot so it survives re-simulation."""
         side_no = self.g.current_side
         value = max(0, int(value))
+        # clamp by what the live bank can afford for an increase
+        live_tok = self.g.tokens[token_index]
+        live_side = self.g.sides[side_no]
+        cur = live_tok.pennies[side_no]
+        if value > cur:
+            value = min(value, cur + live_side.souls)
+        # apply the same absolute value to both live state and snapshot
         for state_obj in (self.g, self._snapshot):
             if state_obj is None:
                 continue
             tok = state_obj.tokens[token_index]
             side = state_obj.sides[side_no]
-            cur = tok.pennies[side_no]
-            delta = value - cur
-            if delta > 0 and side.souls < delta:
-                # clamp to affordable on the live object only
-                if state_obj is self.g:
-                    value = cur + side.souls
-                    delta = value - cur
-                else:
-                    delta = value - cur
-            side.souls -= delta
+            side.souls -= (value - tok.pennies[side_no])
             tok.pennies[side_no] = value
         return {"ok": True}
 
