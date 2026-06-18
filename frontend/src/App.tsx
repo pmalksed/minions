@@ -204,6 +204,7 @@ export default function App() {
             <BoardView
               board={b} game={game} defs={defs} myTeam={team} isMyTurn={isMyTurn}
               selection={sel} flurryOne={flurryOne}
+              size={game.num_boards <= 2 ? 30 : game.num_boards <= 4 ? 26 : 22}
               castStepKind={casting && casting.board === b.index ? casting.steps[casting.stepIndex].kind
                 : (terrainPlace && terrainPlace.board === b.index ? 'dest' : null)}
               onCastPick={(pick) => {

@@ -3,7 +3,6 @@ import type { BoardState, Defs, GameState, UnitState } from '../types'
 import { axialToPixel, boardOrigin, boardPixelSize, hexPolygon, key } from '../hex'
 import { reachableHexes, attackableTargets, spawnableHexes, effMovement } from '../rules'
 
-const SIZE = 30
 const TERRAIN_COLORS: Record<string, string> = {
   normal: '#5a7d4a',
   water: '#2f6fb0',
@@ -31,6 +30,7 @@ interface Props {
   isMyTurn: boolean
   selection: Selection | null
   flurryOne: boolean
+  size?: number
   castStepKind: string | null
   onCastPick: (pick: { kind: 'unit' | 'hex'; value: any }) => void
   onSelect: (sel: Selection | null) => void
@@ -41,11 +41,12 @@ interface Props {
 
 export default function BoardView(props: Props) {
   const { board, defs, myTeam, isMyTurn, selection, flurryOne } = props
+  const SIZE = props.size ?? 30
   const svgRef = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<{ unitId: number; x: number; y: number } | null>(null)
 
-  const [w, h] = useMemo(() => boardPixelSize(board.width, board.height, SIZE), [board.width, board.height])
-  const [ox, oy] = useMemo(() => boardOrigin(board.width, board.height, SIZE), [board.width, board.height])
+  const [w, h] = useMemo(() => boardPixelSize(board.width, board.height, SIZE), [board.width, board.height, SIZE])
+  const [ox, oy] = useMemo(() => boardOrigin(board.width, board.height, SIZE), [board.width, board.height, SIZE])
   const pad = 6
 
   const selUnit: UnitState | null = selection && selection.board === board.index
@@ -242,7 +243,7 @@ export default function BoardView(props: Props) {
           const selected = selUnit?.id === u.id
           return (
             <UnitGlyph
-              key={u.id} u={u} def={def} cx={cx} cy={cy}
+              key={u.id} u={u} def={def} cx={cx} cy={cy} size={SIZE}
               selected={selected} atkTarget={isAtkTarget}
               onClick={() => clickHex(u.coord![0], u.coord![1])}
               onDoubleClick={() => doubleClickUnit(u)}
@@ -267,7 +268,7 @@ export default function BoardView(props: Props) {
   )
 }
 
-function UnitGlyph({ u, def, cx, cy, selected, atkTarget, onClick, onDoubleClick, onContextMenu, onMouseDown, onMouseEnter, onMouseLeave }: any) {
+function UnitGlyph({ u, def, cx, cy, size, selected, atkTarget, onClick, onDoubleClick, onContextMenu, onMouseDown, onMouseEnter, onMouseLeave }: any) {
   if (!def) return null
   const color = u.owner === 1 ? '#d9b43a' : '#3a78d9'
   const dark = u.owner === 1 ? '#7a6010' : '#103a7a'
@@ -288,7 +289,7 @@ function UnitGlyph({ u, def, cx, cy, selected, atkTarget, onClick, onDoubleClick
   const atkUsed = !def.flurry && u.has_attacked
   const fresh = u.fresh
   const exhausted = u.has_attacked || u.spawned_off
-  const r = SIZE * 0.82
+  const r = (size ?? 30) * 0.82
   const short = u.type.length > 8 ? u.type.slice(0, 7) + '…' : u.type
   const moveColor = moveLeft < baseMove ? '#ff7b7b' : (moveLeft > baseMove ? '#8cff8c' : '#fff')
   const defColor = u.damage > 0 ? '#ff7b7b' : '#fff'
