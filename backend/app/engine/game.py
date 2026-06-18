@@ -398,6 +398,11 @@ class GameEngine:
             raise RuleError("unit already attacked; cannot move")
         if unit.spawned_off:
             raise RuleError("unit already used to spawn")
+        # Sticky: cannot move while adjacent to an enemy with a Sticky effect
+        for other in board.units_on_board():
+            if other.owner != unit.owner and any(e.kind == "sticky" for e in other.duration_effects):
+                if hexgrid.distance(unit.coord, other.coord) <= 1:
+                    raise RuleError("held in place (Sticky)")
         remaining = stats.effective_movement(unit) - unit.move_used
         if remaining <= 0:
             raise RuleError("no movement left")
@@ -461,7 +466,25 @@ class GameEngine:
         rng = stats.effective_range(unit)
         if hexgrid.distance(unit.coord, target.coord) > rng:
             raise RuleError("target out of range")
-        # taunt: must attack taunting unit if adjacent
+        # Force Back: caster's side cannot attack this unit for the rest of the turn
+        for e in target.duration_effects:
+            if e.kind == "cannot_be_attacked_by" and e.data.get("side") == unit.owner:
+                raise RuleError("cannot attack this unit (Force Back)")
+        # Taunt: if an enemy taunting unit is adjacent to the attacker, it must be the target
+        for other in board.units_on_board():
+            if other.owner != unit.owner and other.id != target.id:
+                if any(e.kind == "taunt" for e in other.duration_effects):
+                    if hexgrid.distance(unit.coord, other.coord) <= 1 and not any(
+                        e.kind == "taunt" for e in target.duration_effects):
+                        raise RuleError("must attack the taunting unit")
+        # Absorb: first attack against the target is nullified
+        absorb = next((e for e in target.duration_effects if e.kind == "absorb"), None)
+        if absorb is not None:
+            target.duration_effects.remove(absorb)
+            unit.has_attacked = True
+            unit.attack_used += 1
+            rec.result.setdefault("absorbed", []).append(target.id)
+            return
         lumbering = stats.is_lumbering(unit)
         flurry = stats.has_flurry(unit)
         if lumbering and unit.has_moved:
@@ -512,8 +535,17 @@ class GameEngine:
     def _deal_damage(self, board, attacker, target, dmg, rec):
         target.damage += dmg
         rec.result.setdefault("damaged", []).append({"unit": target.id, "amount": dmg})
+        retaliate = [e for e in target.duration_effects if e.kind in ("thorns", "counterattack")]
         if target.damage >= stats.effective_defense(target):
             self._unit_dies(board, attacker.owner, target, rec)
+        # retaliation (only if attacker still in range and alive)
+        if attacker.id in board.units and attacker.coord is not None:
+            for e in retaliate:
+                if hexgrid.distance(target.coord, attacker.coord) <= stats.effective_range(target):
+                    back = 1 if e.kind == "thorns" else (stats.attack_value(target)[1] or 1
+                                                          if stats.attack_value(target)[0] == "num" else 1)
+                    self._deal_damage(board, target, attacker, back, rec)
+                    break
 
     def _apply_skull(self, board, attacker, target, rec):
         if stats.is_necromancer(target):
@@ -543,6 +575,46 @@ class GameEngine:
         rec.result.setdefault("died", []).append({"unit": target.id, "type": target.type,
                                                    "owner": target.owner, "coord": list(target.coord)})
         del board.units[target.id]
+
+    # ---- spell-facing damage/effect helpers (by_side attribution) ----
+    def damage_unit(self, board, target, dmg, by_side, rec):
+        target.damage += dmg
+        rec.result.setdefault("damaged", []).append({"unit": target.id, "amount": dmg})
+        if target.damage >= stats.effective_defense(target):
+            self._unit_dies(board, by_side, target, rec)
+
+    def kill_unit(self, board, target, by_side, rec):
+        if stats.is_necromancer(target):
+            return False
+        self._unit_dies(board, by_side, target, rec, lethal=True)
+        return True
+
+    def unsummon_unit(self, board, target, rec, by_side=None):
+        if stats.is_persistent(target):
+            self.damage_unit(board, target, 1, by_side or self.g.current_side, rec)
+            return
+        self._return_to_reinforcements(board, target, rec)
+
+    def add_duration(self, unit, spell, kind, data=None):
+        unit.duration_effects.append(DurationEffect(spell=spell, caster=self.g.current_side,
+                                                    kind=kind, data=data or {}))
+
+    def spell_move(self, board, unit, dest, max_hexes, leave_ghost=False, ignore_block=False):
+        dest = tuple(dest)
+        if not hexgrid.in_diamond(dest, board.width, board.height):
+            raise RuleError("off board")
+        if board.occupant(dest) is not None:
+            raise RuleError("destination occupied")
+        if any(gm.coord == dest for gm in board.ghosts):
+            raise RuleError("destination blocked")
+        if not stats.can_enter_terrain(unit, board, dest):
+            raise RuleError("terrain forbids unit")
+        if hexgrid.distance(unit.coord, dest) > max_hexes:
+            raise RuleError("too far")
+        origin = unit.coord
+        unit.coord = dest
+        if leave_ghost and origin is not None:
+            board.ghosts.append(GhostMarker(coord=origin, unit_type=unit.type, owner=unit.owner))
 
     def _return_to_reinforcements(self, board, unit, rec):
         rec.result.setdefault("unsummoned", []).append({"unit": unit.id, "coord": list(unit.coord)})
@@ -661,6 +733,13 @@ class GameEngine:
     def end_turn(self) -> dict:
         g = self.g
         actor_side = g.current_side
+        # Impending Doom: destroy marked units owned by the side whose turn is ending
+        for b in g.boards:
+            for u in list(b.units_on_board(actor_side)):
+                dm = next((e for e in u.duration_effects if e.kind == "impending_doom"), None)
+                if dm is not None:
+                    rec = ActionRecord(seq=-1, kind="_doom", result={})
+                    self.kill_unit(b, u, dm.data.get("by", OPP[actor_side]), rec)
         # 1. clear damage handled at begin_turn; here remove unspent mana
         g.sides[actor_side].mana = 0
         # 2. distribute undrawn spells: each board with no spell gets a random one
@@ -920,11 +999,12 @@ class GameEngine:
         if t == "discard_for_souls":
             return self.discard_for_souls(action["board"], action["spell_id"])
         if t == "cast_spell":
-            from . import spells
-            return spells.cast(self, action)
+            params = {k: v for k, v in action.items() if k not in ("type", "board")}
+            return self._logged("cast_spell", params, board=action["board"],
+                                 actor=action.get("target"))
         if t == "use_token":
-            from . import tokens as tok
-            return tok.use(self, action)
+            params = {k: v for k, v in action.items() if k != "type"}
+            return self._logged("use_token", params, board=action.get("board"))
         if t == "blink_ability":
             return self.blink_ability(action["board"], action["unit"])
         if t == "choose_necromancer":
@@ -948,6 +1028,14 @@ class GameEngine:
                 lambda r: r.kind == "relinquish" and r.params.get("token") == action["token"],
                 action.get("confirm", False))
         raise RuleError(f"unknown action {t}")
+
+    def _do_cast_spell(self, rec: ActionRecord, replay: bool):
+        from . import spells
+        spells.apply(self, rec, replay)
+
+    def _do_use_token(self, rec: ActionRecord, replay: bool):
+        from . import tokens
+        tokens.apply(self, rec, replay)
 
     def blink_ability(self, board_idx: int, unit_id: int) -> dict:
         """The Blink keyword: return the unit to reinforcements at any time."""
@@ -1013,78 +1101,93 @@ class GameEngine:
     # ============================================================
     # Necromancer selection after reset
     # ============================================================
+    def _logged(self, kind: str, params: dict, actor=None, board=None) -> dict:
+        rec = ActionRecord(seq=0, kind=kind, actor=actor, board=board,
+                           params=params, result={})
+        self._dispatch(rec, replay=False)
+        self.g.action_log.append(rec)
+        rec.seq = len(self.g.action_log) - 1
+        return {"ok": True, "result": rec.result}
+
     def choose_necromancer(self, board_idx: int, name: str) -> dict:
+        return self._logged("choose_necromancer", {"name": name}, board=board_idx)
+
+    def _do_choose_necromancer(self, rec: ActionRecord, replay: bool):
         g = self.g
-        board = g.boards[board_idx]
+        board = g.boards[rec.board]
         side_no = g.current_side
+        name = rec.params["name"]
         choices = board.necro_choices.get(side_no)
         if not choices:
             raise RuleError("no necromancer choice available")
         if name not in choices and name not in gamedata.nonbasic_necromancer_names():
             raise RuleError("invalid necromancer choice")
-        # replace the placeholder necromancer's type
         nec = board.necromancer(side_no)
         if nec is None:
             raise RuleError("no necromancer to replace")
         nec.type = name
         board.necro_choices[side_no] = None
-        g.log.append(f"Side {side_no} chose {name} on '{board.name}'.")
-        return {"ok": True}
+        if not replay:
+            g.log.append(f"Side {side_no} chose {name} on '{board.name}'.")
 
     # ============================================================
     # Spell hand / tech-line / mana actions
     # ============================================================
-    def _find_pool_spell(self, side_no: int, spell_id: int) -> Spell:
-        for sp in self.g.sides[side_no].drawn_pool:
+    def _find_spell_in(self, lst, spell_id: int) -> Optional[Spell]:
+        for sp in lst:
             if sp.id == spell_id:
                 return sp
-        raise RuleError("spell not in drawn pool")
+        return None
 
     def _reserved_for_boards(self, side_no: int) -> int:
         """How many drawn spells must be reserved so each active board gets one."""
         return sum(1 for b in self.g.boards if b.ended_reason is None)
 
     def claim_spell(self, board_idx: int, spell_id: int) -> dict:
-        """Assign a drawn (unassigned) spell to a board's hand for the current side."""
+        return self._logged("claim_spell", {"spell_id": spell_id}, board=board_idx)
+
+    def _do_claim_spell(self, rec: ActionRecord, replay: bool):
         side_no = self.g.current_side
-        sp = self._find_pool_spell(side_no, spell_id)
-        board = self.g.boards[board_idx]
-        self.g.sides[side_no].drawn_pool.remove(sp)
+        side = self.g.sides[side_no]
+        sp = self._find_spell_in(side.drawn_pool, rec.params["spell_id"])
+        if sp is None:
+            raise RuleError("spell not in drawn pool")
+        board = self.g.boards[rec.board]
+        side.drawn_pool.remove(sp)
         board.spell_hand[side_no].append(sp)
-        return {"ok": True}
 
     def place_spell_under_tech(self, spell_id: int) -> dict:
-        """Place a drawn spell under the earliest empty tech slot (advancing tech
-        progress). Respects reservation so each board can still get one."""
+        return self._logged("place_spell_under_tech", {"spell_id": spell_id})
+
+    def _do_place_spell_under_tech(self, rec: ActionRecord, replay: bool):
         side_no = self.g.current_side
         side = self.g.sides[side_no]
         if not side.metamagic:
-            # need to keep at least _reserved_for_boards spells for the boards
             if len(side.drawn_pool) <= self._reserved_for_boards(side_no):
                 raise RuleError("must reserve a spell for each board")
-        sp = self._find_pool_spell(side_no, spell_id)
-        placed = False
+        sp = self._find_spell_in(side.drawn_pool, rec.params["spell_id"])
+        if sp is None:
+            raise RuleError("spell not in drawn pool")
         for tc in self.g.tech_line:
             if tc.teched_by == OPP[side_no]:
                 continue
             if tc.teched_by is None and tc.spells_under[side_no] == 0:
                 tc.spells_under[side_no] = 1
-                placed = True
-                break
-        if not placed:
-            raise RuleError("no empty tech slot")
-        side.drawn_pool.remove(sp)
-        side.discard.append(sp.name)
-        return {"ok": True}
+                side.drawn_pool.remove(sp)
+                side.discard.append(sp.name)
+                return
+        raise RuleError("no empty tech slot")
 
     def tech_to(self, tech_index: int, spell_id: int) -> dict:
-        """Use a drawn spell to tech to a card that already has a spell under it."""
+        return self._logged("tech_to", {"tech_index": tech_index, "spell_id": spell_id})
+
+    def _do_tech_to(self, rec: ActionRecord, replay: bool):
         side_no = self.g.current_side
         side = self.g.sides[side_no]
         if not side.metamagic:
             if len(side.drawn_pool) <= self._reserved_for_boards(side_no):
                 raise RuleError("must reserve a spell for each board")
-        tc = next((t for t in self.g.tech_line if t.index == tech_index), None)
+        tc = next((t for t in self.g.tech_line if t.index == rec.params["tech_index"]), None)
         if tc is None:
             raise RuleError("no such tech card")
         if tc.teched_by is not None:
@@ -1094,26 +1197,22 @@ class GameEngine:
                 raise RuleError("opponent already teched this; need Copycat")
         if tc.spells_under[side_no] < 1:
             raise RuleError("must first place a spell under this card")
-        # extra cost from Tech Lock
         extra = tc.tech_locked_by.count(OPP[side_no])
-        sp = self._find_pool_spell(side_no, spell_id)
-        needed = 1 + extra  # spells consumed
-        if needed > 1:
-            # need extra spells from pool
-            avail = [s for s in side.drawn_pool if s.id != spell_id]
-            if len(avail) < extra:
-                raise RuleError("not enough spells to pay Tech Lock cost")
-        # consume
+        sp = self._find_spell_in(side.drawn_pool, rec.params["spell_id"])
+        if sp is None:
+            raise RuleError("spell not in drawn pool")
+        others = [s for s in side.drawn_pool if s.id != sp.id]
+        if len(others) < extra:
+            raise RuleError("not enough spells to pay Tech Lock cost")
         side.drawn_pool.remove(sp)
         side.discard.append(sp.name)
         for _ in range(extra):
-            extra_sp = side.drawn_pool.pop()
-            side.discard.append(extra_sp.name)
+            ex = side.drawn_pool.pop()
+            side.discard.append(ex.name)
         tc.teched_by = side_no
-        self._grant_tech(side_no, tc)
-        return {"ok": True}
+        self._grant_tech(side_no, tc, replay)
 
-    def _grant_tech(self, side_no: int, tc: TechCard):
+    def _grant_tech(self, side_no: int, tc: TechCard, replay: bool = False):
         side = self.g.sides[side_no]
         if tc.is_unit:
             side.pending_tech.append(tc.name)
@@ -1124,9 +1223,13 @@ class GameEngine:
                 side.thaumaturgy = True
             elif tc.name == "Metamagic":
                 side.metamagic = True
-        self.g.log.append(f"Side {side_no} teched to {tc.name}.")
+        if not replay:
+            self.g.log.append(f"Side {side_no} teched to {tc.name}.")
 
     def buy_spell(self) -> dict:
+        return self._logged("buy_spell", {})
+
+    def _do_buy_spell(self, rec: ActionRecord, replay: bool):
         side_no = self.g.current_side
         side = self.g.sides[side_no]
         cost = 4 * self.g.num_boards
@@ -1134,34 +1237,37 @@ class GameEngine:
             raise RuleError("not enough souls to buy a spell")
         side.souls -= cost
         sp = self._draw_one(side_no, to_pool=True)
-        return {"ok": True, "spell_id": sp.id if sp else None}
+        rec.result["spell_id"] = sp.id if sp else None
 
     def discard_for_mana(self, board_idx: int, spell_id: int) -> dict:
+        return self._logged("discard_for_mana", {"spell_id": spell_id}, board=board_idx)
+
+    def _do_discard_for_mana(self, rec: ActionRecord, replay: bool):
         side_no = self.g.current_side
         side = self.g.sides[side_no]
-        board = self.g.boards[board_idx]
+        board = self.g.boards[rec.board]
         hand = board.spell_hand[side_no]
-        sp = next((s for s in hand if s.id == spell_id), None)
+        sp = self._find_spell_in(hand, rec.params["spell_id"])
         if sp is None:
             raise RuleError("spell not in hand")
         hand.remove(sp)
         side.discard.append(sp.name)
         if not side.unlimited_mana:
             side.mana += 1
-        return {"ok": True, "mana": side.mana}
 
     def discard_for_souls(self, board_idx: int, spell_id: int) -> dict:
-        """Thaumaturgy: discard a spell for 2*N souls."""
+        return self._logged("discard_for_souls", {"spell_id": spell_id}, board=board_idx)
+
+    def _do_discard_for_souls(self, rec: ActionRecord, replay: bool):
         side_no = self.g.current_side
         side = self.g.sides[side_no]
         if not side.thaumaturgy:
             raise RuleError("requires Thaumaturgy")
-        board = self.g.boards[board_idx]
+        board = self.g.boards[rec.board]
         hand = board.spell_hand[side_no]
-        sp = next((s for s in hand if s.id == spell_id), None)
+        sp = self._find_spell_in(hand, rec.params["spell_id"])
         if sp is None:
             raise RuleError("spell not in hand")
         hand.remove(sp)
         side.discard.append(sp.name)
         side.souls += 2 * self.g.num_boards
-        return {"ok": True}

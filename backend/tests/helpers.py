@@ -44,3 +44,17 @@ def add_unit(eng, board_idx, utype, owner, coord):
 def snapshot(eng):
     eng._take_snapshot()
     eng.g.action_log = []
+
+
+def give_spell(eng, board_idx, side, name, mana=5):
+    from app.engine.state import Spell
+    sp = Spell(id=eng._new_spell_id(), name=name)
+    eng.g.boards[board_idx].spell_hand[side].append(sp)
+    eng.g.sides[side].mana = max(eng.g.sides[side].mana, mana)
+    return sp.id
+
+
+def cast(eng, board_idx, side, spell_id, **params):
+    a = {"type": "cast_spell", "board": board_idx, "spell_id": spell_id}
+    a.update(params)
+    return eng.perform(side, a)
