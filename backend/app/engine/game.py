@@ -170,6 +170,10 @@ class GameEngine:
         for b in g.boards:
             for u in b.units_on_board():
                 u.duration_effects = [e for e in u.duration_effects if e.caster != g.current_side]
+        # clear resignation lock for the side that now takes its first move
+        for b in g.boards:
+            if b.first_mover_after_reset == g.current_side:
+                b.first_mover_after_reset = None
         # merge teched-this-turn into buildable set
         if side.pending_tech:
             for name in side.pending_tech:
@@ -422,6 +426,9 @@ class GameEngine:
             raise RuleError("not your unit")
         if unit.fresh:
             raise RuleError("unit was spawned this turn")
+        bi = self._board_index_of(unit)
+        if bi >= 0 and self.g.boards[bi].ended_reason is not None:
+            raise RuleError("board has ended this turn")
         if self._board_locked_for_current(unit):
             raise RuleError("cannot act on this board this turn")
 
@@ -684,6 +691,10 @@ class GameEngine:
         dest = tuple(rec.params["dest"])
         if g.first_turn and g.current_side == self._first_player():
             raise RuleError("cannot spawn on the first turn")
+        if board.ended_reason is not None:
+            raise RuleError("board has ended this turn")
+        if board.first_mover_after_reset is not None and board.first_mover_after_reset != side_no:
+            raise RuleError("cannot act on this board this turn")
         # find the reinforcement unit
         unit = board.units.get(rec.actor)
         if unit is None or unit.coord is not None:
@@ -857,34 +868,25 @@ class GameEngine:
             by = b.ended_by
             if reason in ("necromancer_killed", "graveyard"):
                 g.vp[by] = g.vp.get(by, 0) + 1
-                next_first = OPP[by]  # the loser takes next turn... see below
             elif reason == "resign":
-                # opponent of resigner gets VP
-                winner = OPP[by]
-                g.vp[winner] = g.vp.get(winner, 0) + 1
+                # opponent of resigner gets the VP
+                g.vp[OPP[by]] = g.vp.get(OPP[by], 0) + 1
             self._reset_board(b, reason, by)
 
     def _reset_board(self, board: Board, reason: str, by: int):
-        g = self.g
         # remove all units (no rebate)
         board.units = {}
         board.ghosts = []
         board.modifiers = {}
         board.ended_reason = None
         board.ended_by = None
-        # determine who moves first on the reset board
-        if reason == "resign":
-            # resigning side takes the first move; opponent can't move next turn
-            board.first_mover_after_reset = by
-        elif reason in ("necromancer_killed", "graveyard"):
-            # losing side takes the next turn on the new board
-            loser = by if reason == "resign" else None
-            # for necro kill: the killed side (board owner who lost) is OPP[by]
-            board.first_mover_after_reset = None
-        # place placeholder basic necromancers; the active picker chooses later
+        # On resignation the resigning side takes the first move; the opponent may
+        # not move units on this board until then (only buy/spell). Necromancer
+        # kills and graveyard wins use normal turn alternation.
+        board.first_mover_after_reset = by if reason == "resign" else None
+        # place placeholder basic necromancers; each side picks on its own turn
         for s in (1, 2):
             self._place_starting_force(board, s, necro_type="Necromancer")
-        # offer necromancer choices to the side whose turn is next
         self._offer_necro_choices(board)
 
     def _offer_necro_choices(self, board: Board):
