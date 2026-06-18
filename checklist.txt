@@ -72,5 +72,19 @@ PHASE 8: POLISH
 
 STATUS (2026-06-18): Core engine, all units/spells(54)/tokens(15)/necromancers, undo (re-sim),
 tech line, mana, income, board reset/VP/win, themed boards, full React UI (move/attack/spawn/
-cast/tokens/tech/terrain-spawn), serialization w/ schema-evolution. 202 tests passing.
+cast/tokens/tech/terrain-spawn), serialization w/ schema-evolution. 208 tests passing.
 Cut: spell 'Transfer'. Boards are themed layouts (not pixel-extracted from photos).
+
+QA NOTES:
+- Run: cd backend && .venv/bin/python -m uvicorn app.server:app --host 0.0.0.0 --port 5173 --reload
+  (this is what .pm_harness/serve.json runs). Frontend is the built dist/ served by FastAPI;
+  rebuild with `cd frontend && npm run build` after FE changes.
+- URL params: ?gameId=X&team=1|2&boards=N&timer=S (timer=0 freezes the turn timer for QA).
+- WIN-CONDITION DEMO: open  /?gameId=demo-win&team=1&boards=2&timer=0&scenario=skirmish
+  Side 1 gets a Shadowlord adjacent to side 2's Necromancer on EVERY board (attack 7 == def 7,
+  one-shot kill). Select it, click the enemy Necromancer (red outline), End Turn -> +1 VP and the
+  board resets with a fresh Necromancer choice. Kill on both boards to reach VP 2 and see game over.
+  Board 0 also has an Imp (Flurry) next to two enemy Zombies to demo flurry split (hold Shift =
+  1 attack point per click). Side 1 starts with 30 souls + several teched units for buy/spawn/cast.
+- Special-board terrains: Chaos Diamond / Apocalypse / Treacherous Pathways / Sorcerer's Lair start
+  with pre-placed Firestorm/Earthquake/Whirlwind hexes (persist across resets).
