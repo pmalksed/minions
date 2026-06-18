@@ -188,6 +188,13 @@ class GameEngine:
             side.mana = 99
         else:
             side.unlimited_mana = False
+            # Sorcerer's Lair mana hexes: +1 mana per controlled mana hex
+            for b in g.boards:
+                if b.ended_reason is not None:
+                    continue
+                for u in b.units_on_board(g.current_side):
+                    if b.terrain_at(u.coord) == "mana":
+                        side.mana += 1
         # zombie necromancer bonus
         for b in g.boards:
             nec = b.necromancer(g.current_side)

@@ -8,6 +8,7 @@ const TERRAIN_COLORS: Record<string, string> = {
   normal: '#5a7d4a',
   water: '#2f6fb0',
   graveyard: '#4a4a52',
+  mana: '#6b4a8a',
 }
 const MOD_COLORS: Record<string, string> = {
   firestorm: '#c0392b',
@@ -198,6 +199,9 @@ export default function BoardView(props: Props) {
               />
               {board.terrain[k] === 'graveyard' && (
                 <text x={cx} y={cy + 4} className="terr-icon" textAnchor="middle">✝</text>
+              )}
+              {board.terrain[k] === 'mana' && (
+                <text x={cx} y={cy + 5} className="terr-icon" textAnchor="middle">✦</text>
               )}
               {mod && <text x={cx} y={cy - 8} className="terr-mod" textAnchor="middle">{mod[0].toUpperCase()}</text>}
             </g>
