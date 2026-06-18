@@ -18,6 +18,13 @@ def _RE():
 REGISTRY = {}
 
 
+def _req(rec, key):
+    """Fetch a required cast parameter, raising a clean RuleError if missing."""
+    if key not in rec.params or rec.params[key] is None:
+        raise _RE()(f"this spell requires a {key}")
+    return rec.params[key]
+
+
 def spell(name):
     def deco(fn):
         REGISTRY[name] = fn
@@ -144,7 +151,7 @@ def wild_card(eng, board, side_no, rec, target):
     elif choice == "unsummon":
         eng.unsummon_unit(board, target, rec, side_no)
     elif choice == "move":
-        eng.spell_move(board, target, rec.params["dest"], 1)
+        eng.spell_move(board, target, _req(rec, "dest"), 1)
     else:
         raise RuleError("invalid choice")
 
@@ -161,33 +168,33 @@ def unsummon(eng, board, side_no, rec, target):
 @spell("Stumble")
 def stumble(eng, board, side_no, rec, target):
     _need_damaged(target)
-    eng.spell_move(board, target, rec.params["dest"], 1)
+    eng.spell_move(board, target, _req(rec, "dest"), 1)
 
 
 @spell("Double Stumble")
 def double_stumble(eng, board, side_no, rec, target):
     _need_damaged(target)
-    eng.spell_move(board, target, rec.params["dest"], 2)
+    eng.spell_move(board, target, _req(rec, "dest"), 2)
 
 
 @spell("Trap")
 def trap(eng, board, side_no, rec, target):
     _need_damaged(target); _enemy(target, side_no)
-    eng.spell_move(board, target, rec.params["dest"], 1)
+    eng.spell_move(board, target, _req(rec, "dest"), 1)
     eng.damage_unit(board, target, 1, side_no, rec)
 
 
 @spell("Force Back")
 def force_back(eng, board, side_no, rec, target):
     _need_damaged(target); _enemy(target, side_no)
-    eng.spell_move(board, target, rec.params["dest"], 1)
+    eng.spell_move(board, target, _req(rec, "dest"), 1)
     eng.add_duration(target, "Force Back", "cannot_be_attacked_by", {"side": side_no})
 
 
 @spell("Reposition")
 def reposition(eng, board, side_no, rec, target):
     _need_target(target); _friendly(target, side_no)
-    eng.spell_move(board, target, rec.params["dest"], 1, leave_ghost=True)
+    eng.spell_move(board, target, _req(rec, "dest"), 1, leave_ghost=True)
     target.has_attacked = True
     target.spawned_off = True
 
@@ -195,14 +202,14 @@ def reposition(eng, board, side_no, rec, target):
 @spell("Retreat")
 def retreat(eng, board, side_no, rec, target):
     _need_target(target); _friendly(target, side_no)
-    eng.spell_move(board, target, rec.params["dest"], 1, leave_ghost=True)
+    eng.spell_move(board, target, _req(rec, "dest"), 1, leave_ghost=True)
     target.has_attacked = True
 
 
 @spell("Teleport")
 def teleport(eng, board, side_no, rec, target):
     _need_target(target); _friendly(target, side_no)
-    eng.spell_move(board, target, rec.params["dest"], 2, leave_ghost=True)
+    eng.spell_move(board, target, _req(rec, "dest"), 2, leave_ghost=True)
     target.has_attacked = True
     target.spawned_off = True
 
@@ -400,7 +407,7 @@ def _extra_strike(eng, board, side_no, rec, target, strength):
 def _grant_terrain(eng, board, side_no, rec, target, terr, req=None):
     RuleError = _RE()
     _need_target(target); _friendly(target, side_no)
-    dest = tuple(rec.params["dest"])
+    dest = tuple(_req(rec, "dest"))
     if board.terrain_at(dest) != "normal":
         raise RuleError("terrain must go on an empty normal hex")
     if board.occupant(dest) is not None:
@@ -452,7 +459,7 @@ def normalize(eng, board, side_no, rec, target):
 @spell("Blockade")
 def blockade(eng, board, side_no, rec, target):
     RuleError = _RE()
-    dest = tuple(rec.params["dest"])
+    dest = tuple(_req(rec, "dest"))
     if board.terrain_at(dest) != "normal" or board.occupant(dest) is not None:
         raise RuleError("must be an empty normal hex")
     board.ghosts.append(GhostMarker(coord=dest, unit_type="Blockade", owner=side_no))
