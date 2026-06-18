@@ -151,3 +151,12 @@ button.link { background: none; border: none; color: #b9a3ff; text-decoration: u
 .tt-label { color: var(--muted); }
 .tt-keywords { margin-top: 6px; font-size: 11px; color: #b9a3ff; }
 .tt-text { margin-top: 6px; font-size: 12px; line-height: 1.4; color: #cfd2da; }
+
+/* casting banner */
+.cast-banner { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: #2a2052; color: #e7e9ee; border: 1px solid #6a4fa0; padding: 8px 16px;
+  border-radius: 8px; z-index: 150; display: flex; align-items: center; gap: 10px; box-shadow: 0 8px 24px #000a; }
+.cast-name { font-weight: 700; color: #b9a3ff; }
+.cast-prompt { color: #e7e9ee; }
+.cast-choices { display: flex; gap: 4px; }
+.cast-cancel { background: #3a2020; border-color: #6a3030; }

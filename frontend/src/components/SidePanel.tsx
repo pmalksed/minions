@@ -10,6 +10,7 @@ interface Props {
   selection: Selection | null
   setSelection: (s: Selection | null) => void
   doAction: (a: Record<string, any>) => void
+  onCast: (board: number, spellId: number, name: string) => void
   onHoverUnit: (u: any, def: any, x: number, y: number) => void
   onHoverCard: (c: any) => void
 }
@@ -85,7 +86,7 @@ export default function SidePanel(p: Props) {
             >
               <span className="hand-name">{s.name}</span>
               <div className="hand-actions">
-                <button disabled={!isMyTurn} title="Cast" onClick={() => p.doAction({ type: 'cast_spell', board: board.index, spell_id: s.id })}>cast</button>
+                <button disabled={!isMyTurn} title="Cast" onClick={() => p.onCast(board.index, s.id, s.name)}>cast</button>
                 <button disabled={!isMyTurn} title="Discard for 1 mana" onClick={() => p.doAction({ type: 'discard_for_mana', board: board.index, spell_id: s.id })}>↯</button>
                 {mySide.thaumaturgy && <button disabled={!isMyTurn} title={`Discard for $${2 * game.num_boards}`} onClick={() => p.doAction({ type: 'discard_for_souls', board: board.index, spell_id: s.id })}>◎</button>}
               </div>

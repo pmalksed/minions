@@ -7,6 +7,16 @@ import { UnitTooltip, CardTooltip } from './components/Tooltip'
 import TechLine from './components/TechLine'
 import SidePanel from './components/SidePanel'
 import TokenBar from './components/TokenBar'
+import { castConfig, type StepKind } from './targeting'
+
+interface CastingState {
+  board: number
+  spellId: number
+  name: string
+  steps: { kind: StepKind; prompt: string }[]
+  stepIndex: number
+  picks: Record<string, any>
+}
 
 function useQuery() {
   const p = new URLSearchParams(window.location.search)
@@ -28,6 +38,7 @@ export default function App() {
   const [hoverCard, setHoverCard] = useState<{ name: string; def: any; kind: 'spell' | 'token'; x: number; y: number } | null>(null)
   const [hoverHex, setHoverHex] = useState<{ t: string; x: number; y: number } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [casting, setCasting] = useState<CastingState | null>(null)
   const [now, setNow] = useState(Date.now() / 1000)
 
   useEffect(() => { fetchDefs().then(setDefs) }, [])
@@ -68,6 +79,47 @@ export default function App() {
     if (res.state) setGame(res.state)
     else refresh()
   }, [gameId, team, refresh])
+
+  function startCast(board: number, spellId: number, name: string) {
+    const cfg = castConfig(name)
+    if (cfg.auto || cfg.steps.length === 0) {
+      doAction({ type: 'cast_spell', board, spell_id: spellId })
+      return
+    }
+    setDrawnSel(null)
+    setSel(null)
+    setCasting({ board, spellId, name, steps: cfg.steps, stepIndex: 0, picks: {} })
+  }
+
+  function sendCast(c: CastingState, picks: Record<string, any>) {
+    doAction({ type: 'cast_spell', board: c.board, spell_id: c.spellId, ...picks })
+    setCasting(null)
+  }
+
+  function castPick(pick: { kind: 'unit' | 'hex' | 'choice' | 'terrain'; value: any }) {
+    if (!casting) return
+    const picks = { ...casting.picks }
+    let steps = casting.steps
+    const step = steps[casting.stepIndex]
+    if (step.kind === 'dest') picks.dest = pick.value
+    else if (step.kind === 'terrain' || step.kind === 'terrain_existing') picks.terrain = pick.value
+    else if (step.kind === 'choice') {
+      picks.choice = pick.value
+      if (pick.value === 'move') {
+        steps = [...steps]
+        steps.splice(casting.stepIndex + 1, 0, { kind: 'dest', prompt: 'Pick destination hex' })
+      }
+    } else if (step.kind === 'unit2_friendly' || step.kind === 'unit2_enemy') {
+      picks.target2 = pick.value
+      if (casting.name === 'Mass Fester') picks.targets = [...(picks.targets || []), pick.value]
+    } else {
+      picks.target = pick.value
+      if (casting.name === 'Mass Fester') picks.targets = [pick.value]
+    }
+    const next = casting.stepIndex + 1
+    if (next >= steps.length) sendCast(casting, picks)
+    else setCasting({ ...casting, picks, stepIndex: next, steps })
+  }
 
   if (!defs || !game) return <div className="loading">Loading Minions of Darkness…</div>
 
@@ -134,13 +186,15 @@ export default function App() {
             <BoardView
               board={b} game={game} defs={defs} myTeam={team} isMyTurn={isMyTurn}
               selection={sel} flurryOne={flurryOne}
+              castStepKind={casting && casting.board === b.index ? casting.steps[casting.stepIndex].kind : null}
+              onCastPick={castPick}
               onSelect={setSel} onAction={doAction}
               onHoverUnit={(u, def, x, y) => setHoverUnit(u ? { u, def, x, y } : null)}
               onHoverHex={(t, x, y) => setHoverHex(t ? { t, x, y } : null)}
             />
             <SidePanel
               board={b} game={game} defs={defs} myTeam={team} isMyTurn={isMyTurn}
-              selection={sel} setSelection={setSel} doAction={doAction}
+              selection={sel} setSelection={setSel} doAction={doAction} onCast={startCast}
               onHoverUnit={(u: any, def: any, x: number, y: number) => setHoverUnit(u ? { u, def, x, y } : null)}
               onHoverCard={setHoverCard}
             />
@@ -157,6 +211,34 @@ export default function App() {
       {hoverHex && (
         <div className="tooltip small" style={{ left: hoverHex.x + 14, top: hoverHex.y + 14 }}>
           <div className="tt-text">{hoverHex.t}</div>
+        </div>
+      )}
+      {casting && (
+        <div className="cast-banner">
+          <span className="cast-name">Casting {casting.name}:</span>
+          <span className="cast-prompt">{casting.steps[casting.stepIndex].prompt}</span>
+          {casting.steps[casting.stepIndex].kind === 'choice' && (
+            <span className="cast-choices">
+              {['damage', 'unsummon', 'move'].map((c) => (
+                <button key={c} onClick={() => castPick({ kind: 'choice', value: c })}>{c}</button>
+              ))}
+            </span>
+          )}
+          {casting.steps[casting.stepIndex].kind === 'terrain' && (
+            <span className="cast-choices">
+              {['firestorm', 'whirlwind', 'earthquake', 'flood'].map((c) => (
+                <button key={c} onClick={() => castPick({ kind: 'terrain', value: c })}>{c}</button>
+              ))}
+            </span>
+          )}
+          {casting.steps[casting.stepIndex].kind === 'terrain_existing' && (
+            <span className="cast-choices">
+              {Object.keys(game.boards[casting.board].modifiers).map((c) => (
+                <button key={c} onClick={() => castPick({ kind: 'terrain', value: c })}>{c}</button>
+              ))}
+            </span>
+          )}
+          <button className="cast-cancel" onClick={() => setCasting(null)}>cancel</button>
         </div>
       )}
       {toast && <div className="toast">{toast}</div>}

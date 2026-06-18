@@ -30,6 +30,8 @@ interface Props {
   isMyTurn: boolean
   selection: Selection | null
   flurryOne: boolean
+  castStepKind: string | null
+  onCastPick: (pick: { kind: 'unit' | 'hex'; value: any }) => void
   onSelect: (sel: Selection | null) => void
   onAction: (a: Record<string, any>) => void
   onHoverUnit: (u: UnitState | null, def: any, x: number, y: number) => void
@@ -79,6 +81,12 @@ export default function BoardView(props: Props) {
     if (!isMyTurn) return
     const c: [number, number] = [q, r]
     const here = unitAt(c)
+    // cast-targeting mode intercepts all clicks
+    if (props.castStepKind) {
+      if (props.castStepKind === 'dest') { props.onCastPick({ kind: 'hex', value: [q, r] }); return }
+      if (here) props.onCastPick({ kind: 'unit', value: here.id })
+      return
+    }
     // spawn mode
     if (selUnit && selection?.kind === 'reinforcement') {
       if (spawnHexes.has(key(c))) {
