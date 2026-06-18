@@ -201,3 +201,18 @@ def test_right_click_onboard_does_not_unbuy():
     assert res["ok"]
     assert eng.g.boards[0].units[uid].coord is None  # back in reinforcements, still bought
     assert eng.g.sides[1].souls == 7
+
+
+def test_spawn_source_cannot_attack():
+    eng = tiny_game()
+    eng.g.sides[1].teched = ["Skeleton"]
+    src = add_unit(eng, 0, "Skeleton", 1, (1, 1))  # spawn source, atk 5
+    enemy = add_unit(eng, 0, "Zombie", 2, (1, 2))  # adjacent
+    eng.g.first_turn = False
+    snapshot(eng)
+    r = eng.buy_unit(0, "Skeleton")
+    uid = r["result"]["unit_id"]
+    eng.spawn_unit(0, uid, (2, 1))  # spawns off src
+    assert src.spawned_off
+    with pytest.raises(Exception):
+        eng.attack(0, src.id, enemy.id)  # spawned-off source cannot attack

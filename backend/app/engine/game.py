@@ -590,6 +590,8 @@ class GameEngine:
             raise RuleError("not your unit")
         if unit.fresh:
             raise RuleError("unit was spawned this turn")
+        if unit.spawned_off:
+            raise RuleError("unit was used to spawn this turn")
         bi = self._board_index_of(unit)
         if bi >= 0 and self.g.boards[bi].ended_reason is not None:
             raise RuleError("board has ended this turn")

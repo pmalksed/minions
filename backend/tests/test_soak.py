@@ -89,6 +89,45 @@ def _take_random_actions(eng, rng):
                 eng.perform(side, {"type": "cast_spell", "board": b.index, "spell_id": sp.id})
             except RuleError:
                 pass
+    # tech-line / spell-pool actions from the drawn pool
+    pool = list(g.sides[side].drawn_pool)
+    if pool and rng.random() < 0.5:
+        sp = rng.choice(pool)
+        choice = rng.random()
+        try:
+            if choice < 0.4:
+                eng.perform(side, {"type": "claim_spell", "board": rng.randrange(len(g.boards)),
+                                   "spell_id": sp.id})
+            elif choice < 0.7:
+                eng.perform(side, {"type": "place_spell_under_tech", "spell_id": sp.id})
+            else:
+                tc = rng.choice(g.tech_line)
+                eng.perform(side, {"type": "tech_to", "tech_index": tc.index, "spell_id": sp.id})
+        except RuleError:
+            pass
+    # token pennying / relinquish / use
+    for i, tok in enumerate(g.tokens):
+        if tok.on_board and rng.random() < 0.3:
+            try:
+                eng.perform(side, {"type": "set_penny", "token": i,
+                                   "value": rng.randint(0, 3)})
+            except RuleError:
+                pass
+        if tok.owner == side and not tok.used and rng.random() < 0.4:
+            try:
+                eng.perform(side, {"type": "use_token", "token": i,
+                                   "board": rng.randrange(len(g.boards)),
+                                   "tech_index": rng.choice(g.tech_line).index,
+                                   "unit": "Zombie", "pos": rng.randint(0, 24),
+                                   "target_token": rng.randrange(len(g.tokens))})
+            except RuleError:
+                pass
+    # occasionally buy a spell
+    if rng.random() < 0.2 and g.sides[side].souls >= 4 * g.num_boards:
+        try:
+            eng.perform(side, {"type": "buy_spell"})
+        except RuleError:
+            pass
     # occasionally undo the last unit that acted
     if eng.g.action_log and rng.random() < 0.3:
         rec = rng.choice(eng.g.action_log)
@@ -108,7 +147,8 @@ def test_soak_random_play():
             break
         _take_random_actions(eng, rng)
         _invariants(eng)
-        # claim any remaining drawn spells / end turn
+        if eng.g.phase == "gameover":
+            break
         eng.perform(eng.g.current_side, {"type": "end_turn"})
         _invariants(eng)
     # game either ended or ran 40 turns without an unexpected exception
@@ -123,5 +163,7 @@ def test_soak_many_seeds():
             if eng.g.phase == "gameover":
                 break
             _take_random_actions(eng, rng)
+            if eng.g.phase == "gameover":
+                break
             eng.perform(eng.g.current_side, {"type": "end_turn"})
         _invariants(eng)
