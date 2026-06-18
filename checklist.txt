@@ -80,11 +80,18 @@ QA NOTES:
   (this is what .pm_harness/serve.json runs). Frontend is the built dist/ served by FastAPI;
   rebuild with `cd frontend && npm run build` after FE changes.
 - URL params: ?gameId=X&team=1|2&boards=N&timer=S (timer=0 freezes the turn timer for QA).
-- WIN-CONDITION DEMO: open  /?gameId=demo-win&team=1&boards=2&timer=0&scenario=skirmish
-  Side 1 gets a Shadowlord adjacent to side 2's Necromancer on EVERY board (attack 7 == def 7,
-  one-shot kill). Select it, click the enemy Necromancer (red outline), End Turn -> +1 VP and the
-  board resets with a fresh Necromancer choice. Kill on both boards to reach VP 2 and see game over.
-  Board 0 also has an Imp (Flurry) next to two enemy Zombies to demo flurry split (hold Shift =
-  1 attack point per click). Side 1 starts with 30 souls + several teched units for buy/spawn/cast.
+- QA SCENARIO FLAGS (append &scenario=NAME&timer=0 to a fresh gameId):
+  * scenario=skirmish (use boards=2): side 1 has a Shadowlord adjacent to side 2's Necromancer on
+    EVERY board (atk 7 == def 7 -> one-shot kill: select it, click the red-outlined Necromancer,
+    End Turn -> +1 VP + board reset + Necromancer choice; kill both boards to reach VP 2 = game over).
+    Also on board 0: an Imp (Flurry) next to two enemy Zombies (hold Shift to spend 1 attack point
+    per click = flurry split), and a Goblin that can spawn a unit or the Earthquake terrain. Spawning
+    is enabled this turn. Side 1 starts with 30 souls + teched units.
+  * scenario=graveyards (boards=1): side 1 holds 8 graveyards. End Turn (side 1), switch to team=2 and
+    End Turn; at the start of side 1's next turn the board AUTO-WINS (8-graveyard rule).
+  * scenario=cascade (boards=1): a clean line of 4 side-1 Skeletons on row r=4. Move (1,4)->(0,4),
+    (2,4)->(1,4), (3,4)->(2,4), (4,4)->(3,4); then right-click the unit on (0,4) to undo -> the
+    >2-cascade confirmation dialog appears.
+  * Resignation (+1 VP to opponent): just click "Resign" on any board, then End Turn.
 - Special-board terrains: Chaos Diamond / Apocalypse / Treacherous Pathways / Sorcerer's Lair start
   with pre-placed Firestorm/Earthquake/Whirlwind hexes (persist across resets).

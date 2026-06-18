@@ -164,3 +164,41 @@ def test_skirmish_scenario_enables_necro_kill():
     # 2-board game -> not over yet, board reset with fresh necromancers
     assert eng.g.phase == "main"
     assert eng.g.boards[0].necromancer(1) is not None
+
+
+def test_scenario_graveyards_autowin():
+    from app.engine.game import new_game
+    eng = new_game("gy", num_boards=1, seed=5, scenario="graveyards")
+    b = eng.g.boards[0]
+    gy_units = [u for u in b.units_on_board(1) if b.terrain_at(u.coord) == "graveyard"]
+    assert len(gy_units) >= 8
+    # vp_to_win for 1 board is 1; end turn twice -> side 1's turn start auto-wins
+    eng.end_turn()  # side 2
+    eng.end_turn()  # back to side 1 -> graveyard check -> auto win -> game over
+    assert eng.g.vp[1] >= 1
+
+
+def test_scenario_cascade_setup():
+    from app.engine.game import new_game
+    eng = new_game("cs", num_boards=1, seed=5, scenario="cascade")
+    b = eng.g.boards[0]
+    line = [u for u in b.units_on_board(1) if u.coord and u.coord[1] == 4 and 1 <= u.coord[0] <= 4]
+    assert len(line) == 4
+    assert not eng.g.first_turn
+    # drive the chain and confirm >2 cascade
+    ids = {u.coord[0]: u.id for u in line}
+    eng.move_unit(0, ids[1], (0, 4))
+    eng.move_unit(0, ids[2], (1, 4))
+    eng.move_unit(0, ids[3], (2, 4))
+    eng.move_unit(0, ids[4], (3, 4))
+    res = eng.undo_unit(0, ids[1])  # undo first -> cascade
+    assert res.get("needs_confirm")
+    assert res["cascade"] >= 3
+
+
+def test_scenario_skirmish_has_goblin_and_spawn_allowed():
+    from app.engine.game import new_game
+    eng = new_game("sk2", num_boards=1, seed=5, scenario="skirmish")
+    b = eng.g.boards[0]
+    assert any(u.type == "Goblin" for u in b.units_on_board(1))
+    assert not eng.g.first_turn  # spawning allowed this turn

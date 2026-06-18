@@ -179,51 +179,112 @@ class GameEngine:
         scenario becomes the new turn-start baseline (undo-safe)."""
         g = self.g
         if name == "skirmish":
-            # On EVERY board give side 1 a finishing blow against side 2's
-            # Necromancer (so the reviewer can reach VP-to-win and see game over),
-            # plus a flurry-kill setup on board 0 and resources to try buying.
-            for bi, b in enumerate(g.boards):
-                enemy_necro = b.necromancer(2)
-                if enemy_necro is None:
-                    continue
-                freed = None
-                for nb in hexgrid.neighbors(enemy_necro.coord):
-                    occ = b.occupant(nb)
-                    if occ and occ.owner == 2 and occ.type == "Zombie":
-                        del b.units[occ.id]
-                        freed = nb
-                        break
-                if freed is None:
-                    for nb in hexgrid.neighbors(enemy_necro.coord):
-                        if b.occupant(nb) is None and hexgrid.in_diamond(nb, b.width, b.height) \
-                           and b.terrain_at(nb) != WATER:
-                            freed = nb
-                            break
-                if freed is not None:
-                    # Shadowlord attack 7 (== Necromancer base defense) -> one-shot kill
-                    self._make_unit(b, 1, "Shadowlord", coord=freed)
-            # Flurry demo on board 0: an Imp next to two 1-defense enemies.
-            b0 = g.boards[0]
-            necro1 = b0.necromancer(1)
-            spot = next((nb for nb in hexgrid.neighbors(necro1.coord)
-                         if b0.occupant(nb) is None and b0.terrain_at(nb) != WATER), None)
-            if spot is not None:
-                self._make_unit(b0, 1, "Imp", coord=spot)
-                placed = 0
-                for nb in hexgrid.neighbors(spot):
-                    if placed >= 2:
-                        break
-                    if b0.occupant(nb) is None and hexgrid.in_diamond(nb, b0.width, b0.height) \
-                       and b0.terrain_at(nb) != WATER:
-                        self._make_unit(b0, 2, "Zombie", coord=nb)
-                        placed += 1
-            # resources & tech so QA can also try buying/spawning/casting
-            g.sides[1].teched = ["Skeleton", "Imp", "Lich", "Sorcerer"]
-            g.sides[1].souls = 30
-            g.log.append("Scenario 'skirmish': side 1 can kill side 2's Necromancer on every board.")
+            self._scenario_skirmish()
+        elif name == "graveyards":
+            self._scenario_graveyards()
+        elif name == "cascade":
+            self._scenario_cascade()
         # re-snapshot so the scenario is the undo baseline
         self._take_snapshot()
         g.action_log = []
+
+    def _free_adj(self, b, coord, owner_to_remove=None):
+        """A hex adjacent to coord that is empty (optionally after removing a
+        friendly guard zombie of owner_to_remove)."""
+        for nb in hexgrid.neighbors(coord):
+            occ = b.occupant(nb)
+            if occ is None and hexgrid.in_diamond(nb, b.width, b.height) and b.terrain_at(nb) != WATER:
+                return nb
+        if owner_to_remove is not None:
+            for nb in hexgrid.neighbors(coord):
+                occ = b.occupant(nb)
+                if occ and occ.owner == owner_to_remove and occ.type == "Zombie":
+                    del b.units[occ.id]
+                    return nb
+        return None
+
+    def _scenario_skirmish(self):
+        g = self.g
+        # allow spawning immediately (so QA can test the spawn phase this turn)
+        g.first_turn = False
+        # On EVERY board: a side-1 Shadowlord adjacent to side 2's Necromancer.
+        for b in g.boards:
+            enemy_necro = b.necromancer(2)
+            if enemy_necro is None:
+                continue
+            freed = self._free_adj(b, enemy_necro.coord, owner_to_remove=2)
+            if freed is not None:
+                self._make_unit(b, 1, "Shadowlord", coord=freed)
+        b0 = g.boards[0]
+        necro1 = b0.necromancer(1)
+        # Flurry demo: an Imp (atk 4 Flurry) next to two 1-defense enemy zombies.
+        spot = next((nb for nb in hexgrid.neighbors(necro1.coord)
+                     if b0.occupant(nb) is None and b0.terrain_at(nb) != WATER), None)
+        if spot is not None:
+            self._make_unit(b0, 1, "Imp", coord=spot)
+            placed = 0
+            for nb in hexgrid.neighbors(spot):
+                if placed >= 2:
+                    break
+                if b0.occupant(nb) is None and hexgrid.in_diamond(nb, b0.width, b0.height) \
+                   and b0.terrain_at(nb) != WATER:
+                    self._make_unit(b0, 2, "Zombie", coord=nb)
+                    placed += 1
+        # A Goblin (spawns the Earthquake terrain) for the terrain-spawn demo.
+        gspot = next((c for c in hexgrid.diamond_coords(b0.width, b0.height)
+                      if b0.occupant(c) is None and b0.terrain_at(c) == NORMAL
+                      and 3 <= hexgrid.distance(c, necro1.coord) <= 4), None)
+        if gspot is not None:
+            self._make_unit(b0, 1, "Goblin", coord=gspot)
+        g.sides[1].teched = ["Skeleton", "Imp", "Lich", "Sorcerer", "Goblin", "Shrieker"]
+        g.sides[1].souls = 30
+        g.log.append("Scenario 'skirmish': kill side 2's Necromancer (Shadowlord), flurry-split "
+                     "with the Imp, spawn a unit or Earthquake terrain (Goblin), reach VP to win.")
+
+    def _scenario_graveyards(self):
+        """Side 1 controls 8 graveyards. End turn twice (each side) and the
+        8-graveyard auto-win fires at the start of side 1's next turn."""
+        g = self.g
+        b = g.boards[0]
+        # clear the board and rebuild a clean setup
+        b.units = {}
+        b.modifiers = dict(getattr(b, "base_modifiers", {}))
+        # 8 graveyard hexes in a block near side 1's start, each holding a side-1 unit
+        gy_hexes = [(q, r) for r in range(1, 3) for q in range(1, 5)]  # 2x4 = 8
+        for c in gy_hexes:
+            b.terrain[c] = GRAVEYARD
+        # side 1 necromancer + zombies occupy all 8 graveyards
+        self._make_unit(b, 1, "Necromancer", coord=gy_hexes[0])
+        for c in gy_hexes[1:]:
+            self._make_unit(b, 1, "Zombie", coord=c)
+        # side 2 necromancer in the far corner with a couple of guards
+        n2 = (b.width - 2, b.height - 2)
+        b.terrain[n2] = NORMAL
+        self._make_unit(b, 2, "Necromancer", coord=n2)
+        g.sides[1].souls = 20
+        g.log.append("Scenario 'graveyards': side 1 holds 8 graveyards. End Turn (side 1), "
+                     "End Turn (side 2); at the start of side 1's next turn the board auto-wins.")
+
+    def _scenario_cascade(self):
+        """A clean line of 4 side-1 units so QA can chain dependent moves and
+        trigger the >2-cascade undo confirmation."""
+        g = self.g
+        g.first_turn = False
+        b = g.boards[0]
+        # clear a horizontal strip on row r=4 and place 4 units at q=1..4 (q=0 open)
+        row = 4
+        for q in range(0, 6):
+            occ = b.occupant((q, row))
+            if occ:
+                del b.units[occ.id]
+            if b.terrain.get((q, row)) != NORMAL:
+                b.terrain[(q, row)] = NORMAL
+        for q in range(1, 5):
+            self._make_unit(b, 1, "Skeleton", coord=(q, row))
+        g.sides[1].souls = 20
+        g.log.append("Scenario 'cascade': move (1,4)->(0,4), then (2,4)->(1,4), (3,4)->(2,4), "
+                     "(4,4)->(3,4). Right-click the unit on (0,4) to undo -> a >2-cascade "
+                     "confirmation dialog appears.")
 
     # ============================================================
     # Turn lifecycle
