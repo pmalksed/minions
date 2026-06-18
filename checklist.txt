@@ -65,6 +65,12 @@ PHASE 7: TESTS
 [x] Integration tests on tiny boards
 
 PHASE 8: POLISH
-[ ] Special board terrains (Sorcerer's Lair, etc.)
-[ ] Starting game special rules
-[ ] Full playthrough QA
+[x] Special board terrains (Sorcerer's Lair, etc.)
+[x] Starting game special rules
+[x] Full playthrough QA
+
+
+STATUS (2026-06-18): Core engine, all units/spells(54)/tokens(15)/necromancers, undo (re-sim),
+tech line, mana, income, board reset/VP/win, themed boards, full React UI (move/attack/spawn/
+cast/tokens/tech/terrain-spawn), serialization w/ schema-evolution. 202 tests passing.
+Cut: spell 'Transfer'. Boards are themed layouts (not pixel-extracted from photos).
