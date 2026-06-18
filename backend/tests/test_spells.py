@@ -175,3 +175,71 @@ def test_undo_spell_cast():
     assert eng.g.boards[0].units[e.id].damage == 1  # restored
     # spell back in hand
     assert any(s.id == sid for s in eng.g.boards[0].spell_hand[1])
+
+
+def test_counterattack_deals_back():
+    eng = tiny_game()
+    snapshot(eng)
+    f = add_unit(eng, 0, "Vampire", 1, (1, 1))  # atk 2, def 6 persistent
+    sid = give_spell(eng, 0, 1, "Counterattack")
+    cast(eng, 0, 1, sid, target=f.id)
+    enemy = add_unit(eng, 0, "Warg", 2, (1, 2))  # atk 1, def 5
+    eng.g.current_side = 2
+    snapshot(eng)
+    eng.attack(0, enemy.id, f.id)
+    assert enemy.damage == 2  # counterattack dealt vampire's attack (2) back
+
+
+def test_taunt_forces_target():
+    eng = tiny_game()
+    snapshot(eng)
+    taunter = add_unit(eng, 0, "Vampire", 1, (1, 1))
+    other = add_unit(eng, 0, "Skeleton", 1, (2, 1))
+    sid = give_spell(eng, 0, 1, "Taunt")
+    cast(eng, 0, 1, sid, target=taunter.id)
+    enemy = add_unit(eng, 0, "Skeleton", 2, (1, 2))  # adjacent to taunter
+    eng.g.current_side = 2
+    snapshot(eng)
+    with pytest.raises(Exception):
+        eng.attack(0, enemy.id, other.id)  # must hit taunter
+
+
+def test_force_back_blocks_attack():
+    eng, e = setup("Skeleton", (2, 2), dmg=1)
+    sid = give_spell(eng, 0, 1, "Force Back")
+    cast(eng, 0, 1, sid, target=e.id, dest=[2, 1])
+    assert e.coord == (2, 1)
+    # side 1 can't attack it now
+    a = add_unit(eng, 0, "Skeleton", 1, (2, 0))
+    snapshot(eng)
+    # reapply force back effect lost by snapshot? it persists on unit in snapshot copy
+    with pytest.raises(Exception):
+        eng.attack(0, a.id, e.id)
+
+
+def test_protection_adds_defense():
+    eng = tiny_game()
+    snapshot(eng)
+    f = add_unit(eng, 0, "Skeleton", 1, (1, 1))  # def 2
+    sid = give_spell(eng, 0, 1, "Protection")
+    cast(eng, 0, 1, sid, target=f.id)
+    assert effective_defense(f) == 5
+
+
+def test_ray_of_enfeeblement_sets_attack_one():
+    eng = tiny_game()
+    snapshot(eng)
+    e = add_unit(eng, 0, "Shadowlord", 2, (2, 2))  # atk 7
+    sid = give_spell(eng, 0, 1, "Ray of Enfeeblement")
+    cast(eng, 0, 1, sid, target=e.id)
+    assert attack_value(e) == ("num", 1)
+
+
+def test_teleport_two_hexes():
+    eng = tiny_game(width=7, height=7)
+    snapshot(eng)
+    f = add_unit(eng, 0, "Skeleton", 1, (1, 1))
+    sid = give_spell(eng, 0, 1, "Teleport")
+    cast(eng, 0, 1, sid, target=f.id, dest=[3, 1])
+    assert f.coord == (3, 1)
+    assert f.has_attacked

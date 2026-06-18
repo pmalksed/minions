@@ -546,20 +546,23 @@ class GameEngine:
             unit.attack_used += spend
             unit.has_attacked = True
 
-    def _deal_damage(self, board, attacker, target, dmg, rec):
+    def _deal_damage(self, board, attacker, target, dmg, rec, is_retaliation=False):
         target.damage += dmg
         rec.result.setdefault("damaged", []).append({"unit": target.id, "amount": dmg})
         retaliate = [e for e in target.duration_effects if e.kind in ("thorns", "counterattack")]
+        target_coord = target.coord
         if target.damage >= stats.effective_defense(target):
             self._unit_dies(board, attacker.owner, target, rec)
-        # retaliation (only if attacker still in range and alive)
-        if attacker.id in board.units and attacker.coord is not None:
-            for e in retaliate:
-                if hexgrid.distance(target.coord, attacker.coord) <= stats.effective_range(target):
-                    back = 1 if e.kind == "thorns" else (stats.attack_value(target)[1] or 1
-                                                          if stats.attack_value(target)[0] == "num" else 1)
-                    self._deal_damage(board, target, attacker, back, rec)
-                    break
+        # retaliation: only on a direct attack, only if the attacker is alive and in range
+        if not is_retaliation and retaliate and attacker.id in board.units and attacker.coord is not None:
+            if target_coord is not None and hexgrid.distance(target_coord, attacker.coord) <= stats.effective_range(target):
+                e = retaliate[0]
+                if e.kind == "thorns":
+                    back = e.data.get("amount", 1)
+                else:  # counterattack: deal the target's own attack damage back
+                    at, av = stats.attack_value(target)
+                    back = av if at == "num" else 1
+                self._deal_damage(board, target, attacker, back, rec, is_retaliation=True)
 
     def _apply_skull(self, board, attacker, target, rec):
         if stats.is_necromancer(target):
@@ -733,6 +736,12 @@ class GameEngine:
             occ = board.occupant(nb)
             if occ and occ.owner == side_no and stats.has_spawn(occ) and not occ.fresh:
                 return True
+        # Farspawn: a unit with the farspawn effect can spawn up to 2 hexes away
+        for u in board.units_on_board(side_no):
+            if not u.fresh and stats.has_spawn(u) and any(
+                e.kind == "farspawn" for e in u.duration_effects):
+                if hexgrid.distance(u.coord, dest) <= 2:
+                    return True
         return False
 
     def _first_player(self) -> int:
