@@ -129,3 +129,17 @@ def test_end_turn_spell_distribution():
     # board 1 (got nothing this turn) should have received one; board 0 keeps its 2
     assert len(g.boards[0].spell_hand[1]) == 2
     assert len(g.boards[1].spell_hand[1]) == 1
+
+
+def test_deserialize_tolerates_missing_field():
+    from app.engine import serialize
+    from app.engine.game import new_game
+    import json
+    eng = new_game("evo", num_boards=1, seed=1)
+    text = serialize.dump_engine(eng)
+    obj = json.loads(text)
+    # simulate an old save lacking a newer field
+    for s in obj["game"]["f"]["sides"]["__d__"]:
+        s[1]["f"].pop("claimed_this_turn", None)
+    eng2 = serialize.load_engine(json.dumps(obj))
+    assert eng2.g.sides[1].claimed_this_turn == {}

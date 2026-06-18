@@ -45,6 +45,15 @@ def _dec(o: Any) -> Any:
             inst = cls.__new__(cls)
             for k, v in o["f"].items():
                 setattr(inst, k, _dec(v))
+            # forward-compat: fill any fields added since this game was saved
+            for f in dataclasses.fields(cls):
+                if not hasattr(inst, f.name):
+                    if f.default is not dataclasses.MISSING:
+                        setattr(inst, f.name, f.default)
+                    elif f.default_factory is not dataclasses.MISSING:  # type: ignore
+                        setattr(inst, f.name, f.default_factory())
+                    else:
+                        setattr(inst, f.name, None)
             return inst
         if "__d__" in o:
             return {_dec(k): _dec(v) for k, v in o["__d__"]}
