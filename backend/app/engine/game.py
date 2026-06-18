@@ -205,6 +205,7 @@ class GameEngine:
         draw_n = g.num_boards + 1 - side.draw_penalty
         side.draw_penalty = 0
         side.drawn_pool = []
+        side.claimed_this_turn = {}
         for _ in range(max(0, draw_n)):
             self._draw_one(g.current_side)
         # flip one new netherworld token toward this side
@@ -807,21 +808,14 @@ class GameEngine:
         side = g.sides[side_no]
         pool = list(side.drawn_pool)
         rng = random.Random(g.seed * 31 + g.turn_number)
-        # boards that took no spell this turn get a random one
-        boards_without = [b for b in g.boards if b.ended_reason is None]
-        for b in boards_without:
-            # heuristic: if this board's hand didn't grow this turn... we simply
-            # ensure each board gets exactly one from the pool (1 per board rule).
-            pass
-        # Each board must get exactly 1: assign one random pool spell per board.
         rng.shuffle(pool)
+        # Boards that did NOT receive one of this turn's spells get a random one.
         for b in g.boards:
             if b.ended_reason is not None:
                 continue
-            if pool:
-                sp = pool.pop()
-                b.spell_hand[side_no].append(sp)
-        # leftovers go under the tech line
+            if side.claimed_this_turn.get(b.index, 0) == 0 and pool:
+                b.spell_hand[side_no].append(pool.pop())
+        # any remaining unassigned spells advance under the tech line
         for sp in pool:
             self._place_spell_under_tech(side_no, sp)
         side.drawn_pool = []
@@ -1164,8 +1158,11 @@ class GameEngine:
         return None
 
     def _reserved_for_boards(self, side_no: int) -> int:
-        """How many drawn spells must be reserved so each active board gets one."""
-        return sum(1 for b in self.g.boards if b.ended_reason is None)
+        """How many drawn spells must be reserved so each active board that has
+        not yet received one this turn can still get one."""
+        claimed = self.g.sides[side_no].claimed_this_turn
+        return sum(1 for b in self.g.boards
+                   if b.ended_reason is None and claimed.get(b.index, 0) == 0)
 
     def claim_spell(self, board_idx: int, spell_id: int) -> dict:
         return self._logged("claim_spell", {"spell_id": spell_id}, board=board_idx)
@@ -1179,6 +1176,7 @@ class GameEngine:
         board = self.g.boards[rec.board]
         side.drawn_pool.remove(sp)
         board.spell_hand[side_no].append(sp)
+        side.claimed_this_turn[rec.board] = side.claimed_this_turn.get(rec.board, 0) + 1
 
     def place_spell_under_tech(self, spell_id: int) -> dict:
         return self._logged("place_spell_under_tech", {"spell_id": spell_id})

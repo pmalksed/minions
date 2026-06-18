@@ -115,3 +115,17 @@ def test_unit_cannot_spawn_unauthorized_terrain():
     snapshot(eng)
     with _pt.raises(Exception):
         eng.spawn_terrain(0, g.id, "firestorm", [2, 3])
+
+
+def test_end_turn_spell_distribution():
+    from app.engine.game import new_game
+    eng = new_game("dist", num_boards=2, seed=3)
+    g = eng.g
+    # side 1 drew 3 spells; claim 2 to board 0, none to board 1
+    pool = list(g.sides[1].drawn_pool)
+    eng.claim_spell(0, pool[0].id)
+    eng.claim_spell(0, pool[1].id)
+    eng.end_turn()
+    # board 1 (got nothing this turn) should have received one; board 0 keeps its 2
+    assert len(g.boards[0].spell_hand[1]) == 2
+    assert len(g.boards[1].spell_hand[1]) == 1

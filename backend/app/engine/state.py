@@ -193,6 +193,7 @@ class Side:
     deck: List[str] = field(default_factory=list)       # draw pile (spell names)
     discard: List[str] = field(default_factory=list)
     drawn_pool: List[Spell] = field(default_factory=list)  # spells drawn this turn, unassigned
+    claimed_this_turn: Dict[int, int] = field(default_factory=dict)  # board idx -> spells claimed this turn
     unlimited_mana: bool = False
     free_unit_pending: bool = False                     # Reinforce token: next unit free
     # transient per-turn flags from tokens/spells imposed by opponent
