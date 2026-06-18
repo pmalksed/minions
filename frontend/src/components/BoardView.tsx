@@ -255,6 +255,14 @@ export default function BoardView(props: Props) {
         })}
       </svg>
       {lockedNotMine && <div className="board-locked">opponent resigned — you cannot move here this turn</div>}
+      {drag && (() => {
+        const du = board.units.find((u) => u.id === drag.unitId)
+        if (!du) return null
+        return (
+          <div className="drag-ghost" style={{ left: drag.x + 8, top: drag.y + 8,
+            background: du.owner === 1 ? '#d9b43a' : '#3a78d9' }}>{du.type}</div>
+        )
+      })()}
     </div>
   )
 }

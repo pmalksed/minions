@@ -11,6 +11,33 @@ interface Props {
 
 export default function TokenBar({ game, defs, myTeam, isMyTurn, doAction, onHoverCard }: Props) {
   const opp = myTeam === 1 ? 2 : 1
+
+  function useToken(idx: number, name: string) {
+    const a: Record<string, any> = { type: 'use_token', token: idx }
+    if (name === 'Shadowlord') {
+      const bd = game.num_boards === 1 ? '0' : window.prompt(`Which board for the Shadowlord? (0-${game.num_boards - 1})`, '0')
+      if (bd == null) return
+      a.board = Number(bd)
+    } else if (name === 'Treason') {
+      const u = window.prompt('Unit type the opponent cannot build next turn:', 'Zombie')
+      if (!u) return
+      a.unit = u
+    } else if (name === 'Tech Lock') {
+      const t = window.prompt('Tech card index to lock (1-26):', '1')
+      if (t == null) return
+      a.tech_index = Number(t)
+    } else if (name === 'Lock') {
+      const t = window.prompt('Index of the Netherworld token to lock:', '0')
+      if (t == null) return
+      a.target_token = Number(t)
+    } else if (name === 'Manipulate') {
+      const t = window.prompt('Swap tech cards at position i and i+1. Enter i (0-based):', '0')
+      if (t == null) return
+      a.pos = Number(t)
+    }
+    doAction(a)
+  }
+
   const onBoard = game.tokens.map((t, i) => ({ t, i })).filter((x) => x.t.on_board)
   const owned = game.tokens.map((t, i) => ({ t, i })).filter((x) => x.t.owner === myTeam && !x.t.used)
   if (onBoard.length === 0 && owned.length === 0) return null
@@ -48,7 +75,7 @@ export default function TokenBar({ game, defs, myTeam, isMyTurn, doAction, onHov
         >
           <div className="token-name">{t.name}</div>
           <div className="token-facing owned-tag">★ owned</div>
-          <button disabled={!isMyTurn} onClick={() => doAction({ type: 'use_token', token: i })}>Use</button>
+          <button disabled={!isMyTurn} onClick={() => useToken(i, t.name)}>Use</button>
         </div>
       ))}
     </div>

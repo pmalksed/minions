@@ -160,3 +160,8 @@ button.link { background: none; border: none; color: #b9a3ff; text-decoration: u
 .cast-prompt { color: #e7e9ee; }
 .cast-choices { display: flex; gap: 4px; }
 .cast-cancel { background: #3a2020; border-color: #6a3030; }
+
+/* drag ghost */
+.drag-ghost { position: fixed; z-index: 300; pointer-events: none; opacity: 0.8;
+  color: #111; font-weight: 700; font-size: 11px; padding: 4px 8px; border-radius: 6px;
+  border: 2px solid #fff; box-shadow: 0 4px 12px #0008; }
